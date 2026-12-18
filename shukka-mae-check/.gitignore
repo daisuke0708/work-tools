@@ -1,0 +1,11 @@
+_github_admin.json
+_github.json
+_kintone.json
+_last_case.txt
+debug_log.txt
+設定キャッシュ/
+__pycache__/
+*.pyc
+*.img
+*.bin
+CrystalDiskInfo*/
