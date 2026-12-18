@@ -20,6 +20,7 @@
 | [sheets-scripts](sheets-scripts/) | スプレッドシート用スクリプト | 関数セル保護Apps Script（書き換えられた関数を自動復元）とNode.js検証テスト |
 
 | [status-check](status-check/) | 状態チェック | 案件設定なしでPC単体の状態（CPU・メモリ・SSD・カメラ・ライセンス等）を白／黄／赤判定するWindows版ツール |
+| [test-env](test-env/) | テスト環境 自動構築スクリプト | Debian 13主対象。基本ツール・SSH鍵・Xfce+RDP・ファイアウォール・uv/mise/Node・rootless Docker・KVM・Claude Code・Serena・ponytail・作業テンプレートを質問に答えるだけで構築する |
 
 ## 資料
 
