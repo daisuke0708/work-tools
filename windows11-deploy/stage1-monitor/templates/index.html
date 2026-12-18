@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>OS展開 20台監視</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">OS</div>
+    <div class="brand-copy"><div class="brand-title">Windows 11 OS展開管理</div><div class="brand-sub">Deployment Operations Console</div></div>
+  </div>
+  <div class="header-actions">
+    <span class="stage-pill">第1段階 / 監視・結果記録</span>
+    <span class="mode-pill dry">READ ONLY</span>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="表示テーマを切り替える" title="表示テーマを切り替える">◐</button>
+  </div>
+</header>
+<main class="app-main">
+  <section class="hero">
+    <div><h1>20台の展開状況を一画面で監視</h1><p>FOGの展開状況とWindows起動後のPnPUtil結果を集約します。第1段階ではImage割当・Deploy発行は行いません。</p></div>
+    <div class="hero-meta"><span class="soft-pill" id="updated">最終更新 -</span><span class="soft-pill">自動更新 __REFRESH__秒</span></div>
+  </section>
+
+  <div id="errors" class="notice error hidden" role="alert"><span class="notice-icon">!</span><div id="errorsText"></div></div>
+
+  <section class="grid kpi-grid" aria-label="サマリー">
+    <article class="kpi-card info"><div class="kpi-label"><span class="kpi-dot"></span>対象PC</div><div class="kpi-value" id="kpiTotal">-</div><div class="kpi-note">現在取得できているHost</div></article>
+    <article class="kpi-card warning"><div class="kpi-label"><span class="kpi-dot"></span>展開中</div><div class="kpi-value" id="kpiImaging">-</div><div class="kpi-note">FOG Task実行中</div></article>
+    <article class="kpi-card success"><div class="kpi-label"><span class="kpi-dot"></span>完了</div><div class="kpi-value" id="kpiSuccess">-</div><div class="kpi-note">SUCCESS</div></article>
+    <article class="kpi-card danger"><div class="kpi-label"><span class="kpi-dot"></span>失敗</div><div class="kpi-value" id="kpiFail">-</div><div class="kpi-note">FAIL</div></article>
+    <article class="kpi-card danger"><div class="kpi-label"><span class="kpi-dot"></span>PnP NG</div><div class="kpi-value" id="kpiPnp">-</div><div class="kpi-note">要確認デバイス</div></article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div><h2>端末一覧</h2><p>状態・セル・PC名で絞り込みできます。異常端末を優先して確認してください。</p></div>
+      <span class="soft-pill" id="visibleCount">0台表示</span>
+    </div>
+    <div class="panel-body">
+      <div class="toolbar">
+        <div class="field"><label for="search">検索</label><input class="input" id="search" placeholder="PC名 / メーカー / 型番 / Image"></div>
+        <div class="field"><label for="serverFilter">セル</label><select class="select" id="serverFilter"><option value="ALL">すべて</option><option value="A">セルA</option><option value="B">セルB</option></select></div>
+        <div class="field"><label for="statusFilter">状態</label><select class="select" id="statusFilter"><option value="ALL">すべて</option><option value="IMAGING">展開中</option><option value="SUCCESS">完了</option><option value="FAIL">失敗</option><option value="WAIT">待機</option><option value="PNP_NG">PnP NG</option></select></div>
+        <span class="spacer"></span>
+        <button class="btn btn-secondary" type="button" onclick="load(true)">↻ 今すぐ更新</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>セル</th><th>PC / 機種</th><th>Image / 展開回</th><th>OS展開</th><th>進捗</th><th>経過</th><th>PnP</th><th>今回結果</th><th>エラー</th><th>手動記録</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="10" class="empty loading-shimmer">状態を取得しています...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <div class="footer-note">表示対象: PC01～PC20（MONITOR_HOSTSで変更可）</div>
+</main>
+
+<dialog id="ngDialog">
+  <div class="dialog-head"><h3>PnP NGを記録</h3></div>
+  <div class="dialog-body"><p class="muted" id="ngTarget"></p><div class="field"><label for="ngError">エラー内容</label><textarea id="ngError" rows="4" placeholder="例: 不明なデバイス / Code 28"></textarea></div></div>
+  <div class="dialog-actions"><button class="btn btn-secondary" type="button" onclick="closeNgDialog()">キャンセル</button><button class="btn btn-danger" type="button" onclick="submitNg()">NGとして記録</button></div>
+</dialog>
+<div class="toast-stack" id="toasts" aria-live="polite"></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let current=[]; let ngPending=null;
+const $=id=>document.getElementById(id);
+function initTheme(){const saved=localStorage.getItem('osdeploy-theme')||'dark';document.documentElement.dataset.theme=saved}
+function toggleTheme(){const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;localStorage.setItem('osdeploy-theme',next)}
+$('themeBtn').addEventListener('click',toggleTheme); initTheme();
+function toast(title,copy='',type='success'){const el=document.createElement('div');el.className=`toast ${type}`;el.innerHTML=`<div><div class="toast-title">${esc(title)}</div><div class="toast-copy">${esc(copy)}</div></div>`;$('toasts').appendChild(el);setTimeout(()=>el.remove(),3600)}
+function tone(v){v=String(v||'').toUpperCase();if(['SUCCESS','OK'].includes(v))return'success';if(['FAIL','NG','AMBIGUOUS','STOP'].includes(v))return'danger';if(['IMAGING','ACTIVE'].includes(v))return'warning';if(['WAIT','未実施','-'].includes(v))return'';return'info'}
+function chip(v,label){return `<span class="status-chip ${tone(v)}">${esc(label??v??'-')}</span>`}
+function progress(v){const n=Math.max(0,Math.min(100,parseFloat(String(v||'').replace('%',''))||0));const txt=String(v||'-');return `<div class="progress-row"><div class="progress-track"><div class="progress-fill" style="width:${n}%"></div></div><span class="progress-text">${esc(txt)}</span></div>`}
+function applyFilters(){const q=$('search').value.trim().toLowerCase(),server=$('serverFilter').value,status=$('statusFilter').value;const rows=current.filter(x=>{const hay=[x.name,x.manufacturer,x.model,x.image,x.status,x.pnp,x.error].join(' ').toLowerCase();const statusOk=status==='ALL'||x.status===status||(status==='PNP_NG'&&String(x.pnp).toUpperCase()==='NG');return(!q||hay.includes(q))&&(server==='ALL'||x.server===server)&&statusOk});renderRows(rows);$('visibleCount').textContent=`${rows.length}台表示`}
+function renderRows(rows){$('rows').innerHTML=rows.map(x=>`<tr>
+<td>${chip(x.server,`CELL ${x.server}`)}</td>
+<td><div class="cell-main">${esc(x.name)}</div><div class="cell-sub">${esc(x.manufacturer||'-')} / ${esc(x.model||'-')} · ID ${esc(x.id)}</div></td>
+<td><span class="mono">${esc(x.image||'-')}</span><div class="cell-sub mono">${esc(x.deployment_id||'展開回未登録')}</div></td>
+<td>${chip(x.deploy_status||x.status)}<div class="cell-sub">${esc(x.status_detail||'')}</div></td>
+<td>${x.status==='IMAGING'?progress(x.progress):`<span class="muted">${esc(x.progress||'-')}</span>`}</td>
+<td class="mono">${esc(x.elapsed||'-')}</td>
+<td>${chip(x.pnp)}</td>
+<td>${chip(x.result||'-')}<div class="cell-sub">${esc(x.result_source||'')} ${esc(x.pnp_checked_at||'')}</div></td>
+<td class="error-text">${esc(x.error||'-')}</td>
+<td><div class="toolbar"><button class="btn btn-success btn-sm" type="button" onclick='mark(${JSON.stringify(x.server)},${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.deployment_id)},"OK","SUCCESS","")'>✓ OK</button><button class="btn btn-danger btn-sm" type="button" onclick='openNgDialog(${JSON.stringify(x.server)},${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.deployment_id)})'>! NG</button></div></td>
+</tr>`).join('')||'<tr><td colspan="10" class="empty">条件に一致する端末がありません</td></tr>'}
+function renderSummary(){const count=v=>current.filter(v).length;$('kpiTotal').textContent=current.length;$('kpiImaging').textContent=count(x=>x.status==='IMAGING');$('kpiSuccess').textContent=count(x=>x.status==='SUCCESS');$('kpiFail').textContent=count(x=>x.status==='FAIL');$('kpiPnp').textContent=count(x=>String(x.pnp).toUpperCase()==='NG')}
+async function load(manual=false){try{const r=await fetch('/api/status');if(!r.ok)throw new Error(`HTTP ${r.status}`);const d=await r.json();current=d.rows||[];$('updated').textContent='最終更新 '+String(d.updated_at||'-').replace('T',' ');const err=$('errors');if(d.errors?.length){err.classList.remove('hidden');$('errorsText').innerHTML=d.errors.map(esc).join('<br>')}else{err.classList.add('hidden');$('errorsText').textContent=''}renderSummary();applyFilters();if(manual)toast('更新しました',`${current.length}台の状態を取得しました`)}catch(e){$('errors').classList.remove('hidden');$('errorsText').textContent='監視画面エラー: '+e.message;if(manual)toast('更新に失敗しました',e.message,'error')}}
+async function mark(server,id,name,deployment_id,pnp,result,error){if(!deployment_id){toast('現在の展開回がありません','過去結果を今回結果として記録しないため、Deploy開始登録後に操作してください','error');return}try{const r=await fetch('/api/manual-postcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server,host_id:id,host_name:name,deployment_id,pnp,result,error,pnp_checked_at:new Date().toISOString(),check_id:crypto.randomUUID()})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||`HTTP ${r.status}`);toast(`${name} を${pnp}で記録しました`);await load()}catch(e){toast('記録に失敗しました',e.message,'error')}}
+function openNgDialog(server,id,name,deployment_id){ngPending={server,id,name,deployment_id};$('ngTarget').textContent=`${name} / Server ${server}`;$('ngError').value='';const d=$('ngDialog');if(d.showModal)d.showModal();else d.setAttribute('open','')}
+function closeNgDialog(){ngPending=null;$('ngDialog').close?.();$('ngDialog').removeAttribute('open')}
+async function submitNg(){if(!ngPending)return;const e=$('ngError').value.trim();if(!e){$('ngError').focus();toast('エラー内容を入力してください','','error');return}const p=ngPending;closeNgDialog();await mark(p.server,p.id,p.name,p.deployment_id,'NG','FAIL',e)}
+['search','serverFilter','statusFilter'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',applyFilters));
+load();setInterval(()=>load(false),__REFRESH__*1000);
+</script>
+</body></html>

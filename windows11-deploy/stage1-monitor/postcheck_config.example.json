@@ -1,0 +1,14 @@
+{
+  "cells": [
+    {
+      "server": "A",
+      "address_prefix": "192.168.10.",
+      "monitor_url": "http://192.168.10.1:8080"
+    },
+    {
+      "server": "B",
+      "address_prefix": "192.168.20.",
+      "monitor_url": "http://192.168.20.1:8080"
+    }
+  ]
+}

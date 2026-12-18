@@ -1,0 +1,23 @@
+[Unit]
+Description=Windows 11 OS Deploy Stage2 Image Selector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=osdeploy
+Group=osdeploy
+WorkingDirectory=/opt/osdeploy
+EnvironmentFile=/etc/osdeploy/osdeploy.env
+ExecStart=/usr/bin/python3 /opt/osdeploy/app.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/srv/deploy/04_Config
+ReadWritePaths=/var/log/osdeploy
+
+[Install]
+WantedBy=multi-user.target

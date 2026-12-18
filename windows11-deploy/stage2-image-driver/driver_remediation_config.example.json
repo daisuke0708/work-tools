@@ -1,0 +1,22 @@
+{
+  "auto_install_approved_inf": true,
+  "retry_count": 18,
+  "retry_seconds": 10,
+  "max_auto_reboots": 1,
+  "auto_reboot_on_3010": false,
+  "cells": [
+    {
+      "server": "A",
+      "address_prefix": "192.168.10.",
+      "stage2_url": "http://192.168.10.1:8081",
+      "monitor_url": "http://192.168.10.1:8080"
+    },
+    {
+      "server": "B",
+      "address_prefix": "192.168.20.",
+      "stage2_url": "http://192.168.20.1:8081",
+      "monitor_url": "http://192.168.20.1:8080"
+    }
+  ],
+  "driver_api_token": "CHANGE_ME"
+}

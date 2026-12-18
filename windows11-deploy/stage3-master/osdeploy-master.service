@@ -1,0 +1,24 @@
+[Unit]
+Description=Windows 11 OS Deploy Stage3 Master Update Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+UMask=0007
+Type=simple
+User=osdeploy
+Group=osdeploy
+WorkingDirectory=/opt/osdeploy-master
+EnvironmentFile=/etc/osdeploy-master/master_update.env
+ExecStart=/usr/bin/python3 /opt/osdeploy-master/app.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/images /etc/osdeploy/keys
+ReadWritePaths=/var/lib/osdeploy-master /var/log/osdeploy /srv/deploy/05_Logs /srv/deploy/04_Config
+
+[Install]
+WantedBy=multi-user.target

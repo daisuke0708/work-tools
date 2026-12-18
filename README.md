@@ -14,6 +14,11 @@
 | [pc-progress-manager](pc-progress-manager/) | PC納品進捗管理 | 第一工場（EC依頼の送信）と第二工場（案件・在庫・不足品管理）のローカルWebアプリ。GAS経由でスプレッドシートを共有して連携する |
 | [inventory](inventory/) | 在庫管理ダッシュボード | 第一／第二工場の在庫・EC依頼を管理する単体HTML。楽天・Yahoo!注文CSVの引き当て、スプレッドシート同期付き |
 
+| [auction-tool](auction-tool/) | オークション入札アプリ | 入札資料Excelから条件抽出・入札額入力を行い、入札シートと仕入管理シートを出力。入荷スケジュール連携Apps Script付き |
+| [serial-record](serial-record/) | シリアル記録 | 対象PCのシリアル番号を自動取得し、案件ごとに記録してスプレッドシートへ集約する |
+| [windows11-deploy](windows11-deploy/) | Windows11 OS自動展開システム | FOG基盤のイメージ展開を、監視／Image判定・ドライバー補完／マスター更新の3段階Pythonアプリで安全に運用する |
+| [sheets-scripts](sheets-scripts/) | スプレッドシート用スクリプト | 関数セル保護Apps Script（書き換えられた関数を自動復元）とNode.js検証テスト |
+
 ## 運用ルール
 
 - 認証情報（トークン・パスワード）を含む設定ファイルは登録しない。雛形（config.example.json）のみ置く
