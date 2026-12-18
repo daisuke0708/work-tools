@@ -21,6 +21,7 @@
 
 | [status-check](status-check/) | 状態チェック | 案件設定なしでPC単体の状態（CPU・メモリ・SSD・カメラ・ライセンス等）を白／黄／赤判定するWindows版ツール |
 | [test-env](test-env/) | テスト環境 自動構築スクリプト | Debian 13主対象。基本ツール・SSH鍵・Xfce+RDP・ファイアウォール・uv/mise/Node・rootless Docker・KVM・Claude Code・Serena・ponytail・作業テンプレートを質問に答えるだけで構築する |
+| [rfid](rfid/) | RFID・工程管理（設計案・未実装） | 筐体ごとに型番・検査結果・工程・在庫場所・状態をタグ読み取りで記録する設計案と、①USB検査+サーバーOS→②在庫システム→③RFIDの3か月計画 |
 
 ## 資料
 
