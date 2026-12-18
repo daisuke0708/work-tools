@@ -35,3 +35,10 @@ Server Aがマスターイメージの正、Server Bが配信用レプリカで�
 - ClonezillaのZIP、ISO／イメージ、設計・手順書のPDF／Word、見積・作業実績などの資料は登録していません（コードとテキストドキュメントのみ）
 - stage1の `app.py` は、完成版フォルダ直下にあった新しい版（Windows自動PostCheckの本人性判定を修正したもの、2026-10-23）を採用しています
 - 設定雛形やREADMEに含まれるプライベートIPは想定アドレスの例です。認証情報の実値は含まれていません
+
+## Surface Go 2 のPXE起動停止レポート
+
+- [FOG_SurfaceGo2_boot_report.md](FOG_SurfaceGo2_boot_report.md): Surface Go 2がFOGのPXE起動で `init.xz...ok` の直後（EFI stub表示）で固まる問題の調査記録（2026-11-19）。社内IP・MACアドレスの具体値は伏せ字にしています。
+  - 原因仮説: カーネルを3種類替えても同じ位置で止まるため、カーネルの版ではなく、iPXEがbzImageをEFIアプリ（EFI stub）として起動する経路とSurface Go 2のUEFIの相性が疑われます（未検証）。
+  - 検証済みの回避策: 同じbzImage/init.xzをVentoy USBのGRUB（`linux`/`initrd`）から起動するとFOSが最後まで起動し、Captureも実行できました。手順と `ventoy_grub.cfg` の最終形、`boot.php` 出力からの変換規則がレポートにあります。
+  - 未解決: 停止の内部原因、Kea DHCPで `snp.efi` に切り替える効果、UEFI更新の効果、`has_usb_nic=1` の効果の切り分け、64GBモデルへのDeployなど。
