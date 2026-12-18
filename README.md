@@ -19,6 +19,8 @@
 | [windows11-deploy](windows11-deploy/) | Windows11 OS自動展開システム | FOG基盤のイメージ展開を、監視／Image判定・ドライバー補完／マスター更新の3段階Pythonアプリで安全に運用する |
 | [sheets-scripts](sheets-scripts/) | スプレッドシート用スクリプト | 関数セル保護Apps Script（書き換えられた関数を自動復元）とNode.js検証テスト |
 
+| [status-check](status-check/) | 状態チェック | 案件設定なしでPC単体の状態（CPU・メモリ・SSD・カメラ・ライセンス等）を白／黄／赤判定するWindows版ツール |
+
 ## 運用ルール
 
 - 認証情報（トークン・パスワード）を含む設定ファイルは登録しない。雛形（config.example.json）のみ置く

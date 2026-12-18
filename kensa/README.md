@@ -34,7 +34,7 @@
 - `src/kensa-smart.sh` … 内蔵ディスクのSMART読み取り（使用時間は複数回読んで多数決）
 - `src/kensa-netdate.sh` … NTP／HTTP Dateによる時刻補正
 
-本体プログラム（C製バイナリ `kensa-bin`）とイメージ生成の作業ファイルは、バイナリ・生成物のため登録していません。検査表テンプレート（dt_pkari_v2.htm／dt_nopk.htm）とWindows版の状態チェック（状態チェック.bat）は、内容確認のうえで別途登録予定です。
+本体プログラム（C製バイナリ `kensa-bin`）とイメージ生成の作業ファイルは、バイナリ・生成物のため登録していません。検査表テンプレートは `templates/` に登録しています（dt_pkari_v2.htm／dt_nopk.htm）。Windows版の状態チェックは別フォルダ `../status-check/` にあります。
 
 ## 使い方
 
