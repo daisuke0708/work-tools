@@ -244,10 +244,69 @@ ACCESSORY_RE = re.compile(ACCESSORY_RE.pattern + r"|キーボード|keyboard|バ
 NOT_ITEM_RE = re.compile(NOT_ITEM_RE.pattern + r"|^\s*(?:納品完了日|納品日|入金|事前入金)|^\s*[《<【\[]?\s*(?:納品先|備考|請求書|ご?注文|注文No|PO|宛名|届け先)|^\s*[\d,]+\s*円|^\s*\d{4}年\d+月|保証期間|^\s*[・･]?\s*(?:DB|[A-Z]{2,4})\w*\d{3,}\s*$|^\s*[・･]\s*\S+\s*$", re.I)
 SOFT_RE = re.compile(r"WPS|ノートン|norton|ウイルスバスター|ウイルス対策|セキュリティソフト|ライセンス", re.I)
 DEVICE_ONLY_ACC = re.compile(r"^(?:ノート)?(?:PC|パソコン)?(?:バ[ッ]?グ|バック|ケース)$")
-LABELS = ("メーカー", "機種", "型番", "モデル", "品名", "商品名", "商品", "製品", "付属品", "付属", "サービス品", "特別サービス品", "接続端子", "備考", "ソフト", "オプション", "ポート", "インターフェース?", "インターフェイス")
+LABELS = ("メーカー", "機種", "型番", "モデル", "品名", "商品名", "商品", "製品", "付属品", "付属", "サービス品", "特別サービス品", "接続端子", "備考", "ソフト", "オプション", "ポート", "インターフェース?", "インターフェイス", "状態")
 LABEL_RE = re.compile(r"^(?:%s)\s*[:]\s*" % "|".join(LABELS))
 RENTAL_RE = re.compile(r"\s*[①-⑩]?\s*1?\s*[カヵか]月あたり.*$|\s*\d+\s*[カヵか]月.*$")
 ACC_NEG = re.compile(r"不問|不要|無し|なし|ありません|別売|不可|^[-ー―]+$|^無$")
+# 付属品を付けない指示(既定のACアダプター等を足さない)
+ACC_NONE_RE = re.compile(
+    r"付属品\s*[:：]?\s*(?:は|も)?\s*(?:なし|無し|不要|いりません|いらない|ありません|付けない|つけない)"
+    r"|(?:本体|筐体|PC|パソコン)\s*(?:だけ|のみ)(?:で|を)?(?:いい|よい|お願い|送|発送|出荷|$|。|、|\s)"
+    r"|付属品\s*は\s*(?:向こう|先方|お客様|現地|別途)"
+    r"|(?:AC\s*)?アダプタ[ー]?\s*(?:は)?\s*(?:不要|いりません|いらない|なし|無し)", re.I)
+# 条件付きの付属品(条件に合うか分からないので入れず、確認メモに出す)
+ACC_COND_RE = re.compile(r"の場合|のときは|の時は|であれば|だったら|なら\s*[^。\n]{0,20}(?:付属|同梱|付き)")
+# 本体の状態・仕様の記載(付属品ではない)
+ACC_STATE_RE = re.compile(
+    r"バッテリー\s*(?:新品|良品|良好|劣化|健康|容量|残量|交換済|チェック|OK|NG|良好品)"
+    r"|(?:新品|良品|良好な?|劣化した?)\s*バッテリー"
+    r"|キーボード\s*(?:跡|傷|汚れ|テカリ|へたり|不良|故障)"
+    r"|^(?:【?状態】?|Bランク|Aランク|Cランク|ランク[ABC])", re.I)
+# 同義語(重複を消すときの正規化)
+ACC_SYNONYMS = {"kb": "キーボード", "キーボード": "キーボード", "電源アダプター": "ACアダプター",
+                "電源アダプタ": "ACアダプター", "acアダプタ": "ACアダプター", "acアダプター": "ACアダプター"}
+
+
+def _acc_key(a):
+    """付属品の重複判定キー(KB=キーボード、電源アダプター=ACアダプター 等)。"""
+    k = re.sub(r"[\s　]+", "", (a or "")).lower()
+    k = re.sub(r"アダプタ(?:[-‐]|(?!ー))", "アダプター", k)
+    return ACC_SYNONYMS.get(k, k)
+
+
+def _dedupe_acc(acc):
+    """同義語を含めて付属品の重複を消す。表示は正規化した名前(KB→キーボード等)にする。"""
+    seen, out = set(), []
+    for a in acc or []:
+        a = (a or "").strip()
+        if not a:
+            continue
+        canon = ACC_SYNONYMS.get(re.sub(r"[\s　]+", "", a).lower(), a)
+        k = _acc_key(canon)
+        if k not in seen:
+            seen.add(k)
+            out.append(canon)
+    return out
+
+
+def _is_state_acc(a, explicit=False):
+    """状態・仕様の記載なら True(付属品にしない)。バッテリーは予備等の明示があるときだけ付属品。"""
+    if ACC_STATE_RE.search(a or ""):
+        return True
+    if "バッテリー" in (a or "") and not re.search(r"予備|交換用|追加|もう1|もう１|2個|２個", a):
+        # 「付属品:バッテリー」と明示されたものは残す。それ以外(備考・状態・見出しなし)は本体仕様とみなす
+        return not explicit
+    return False
+
+
+def accessory_notes(texts):
+    """条件付き付属品など、自動で入れずに人に確認してほしい記載の確認メモ。"""
+    notes = []
+    for t in texts or []:
+        for ln in re.split(r"[\n\r]+", t or ""):
+            if ACC_COND_RE.search(ln) and ACCESSORY_RE.search(ln):
+                notes.append("条件付き付属品の記載があります(自動では入れていません。条件に合うか確認してください): 「" + ln.strip()[:60] + "」")
+    return list(dict.fromkeys(notes))
 
 
 def _norm_text(text):
@@ -259,7 +318,7 @@ def _norm_text(text):
     t = t.replace("\u3000", " ").replace("\t", " ").replace("\r", "")
     t = t.replace("➡", "→").replace("⁻", "-").replace("⁺", "+")
     # 見出しの括弧をそろえる: 【メーカー】xxx / <メーカー>xxx / メーカー】xxx → メーカー:xxx
-    lab = "|".join(LABELS + ("CPU", "メモリ", "SSD", "HDD", "OS", "ストレージ", "モニターサイズ", "ディスプレイ", "解像度", "カメラ", "テンキー", "WIFI", "WiFi", "LAN", "無線LAN", "有線LAN", "カラー", "出力ポート"))
+    lab = "|".join(LABELS + ("CPU", "メモリ", "SSD", "HDD", "OS", "ストレージ", "モニターサイズ", "ディスプレイ", "解像度", "カメラ", "テンキー", "WIFI", "WiFi", "LAN", "無線LAN", "有線LAN", "カラー", "出力ポート", "バッテリー"))
     t = re.sub(r"[【\[<＜]\s*(%s)\s*[】\]>＞]\s*:?\s*" % lab, lambda m: "\n" + m.group(1) + ":", t)
     t = re.sub(r"(^|\n)\s*(%s)\s*[】\]>＞]\s*:?" % lab, lambda m: m.group(1) + m.group(2) + ":", t)
     t = re.sub(r"(?<=[^\n:\s])\s*(付属品)\s*[:]", r"\n\1:", t)        # 「無線LAN付属品:ACアダプター」
@@ -281,15 +340,39 @@ def _clean_acc(s):
     return s
 
 
-def _split_acc(val):
+def _split_outside_paren(val):
+    """括弧の外の読点・カンマだけで分ける(括弧内の「7070の場合、ケーブル付属」を割らない)。"""
+    parts, buf, depth = [], "", 0
+    for ch in val or "":
+        if ch in "（([":
+            depth += 1
+        elif ch in "）)]":
+            depth = max(0, depth - 1)
+        if depth == 0 and ch in "、,，":
+            parts.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    parts.append(buf)
     out = []
-    val = re.sub(r"(アダプタ|アダプター|ケーブル)・", r"\1、", val)
-    val = re.sub(r"^(?:特別)?サービス品?\s*:?\s*", "", val)
-    for p in re.split(r"[、,，]|\s{2,}|(?<=\d)\.(?=\D)|(?<=[ァ-ヴ一-龥])[+＋](?=[ァ-ヴ一-龥A-Za-z])|(?<=[ァ-ヴ一-龥ー])\s*&\s*(?=[ァ-ヴ一-龥A-Za-z])", val):
-        p = _clean_acc(p.strip())
-        if p and not ACC_NEG.search(p) and not BAD_ACC_RE.search(p) and not re.search(r"office|オフィス", p, re.I) and p not in out:
-            out.append(p)
+    for p in parts:
+        out += re.split(r"\s{2,}|(?<=\d)\.(?=\D)|(?<=[ァ-ヴ一-龥])[+＋](?=[ァ-ヴ一-龥A-Za-z])|(?<=[ァ-ヴ一-龥ー])\s*&\s*(?=[ァ-ヴ一-龥A-Za-z])", p)
     return out
+
+
+def _split_acc(val, explicit=False):
+    out = []
+    val = re.sub(r"(アダプタ|アダプター|ケーブル)・", r"\1、", val or "")
+    val = re.sub(r"^(?:特別)?サービス品?\s*:?\s*", "", val)
+    for p in _split_outside_paren(val):
+        raw = p.strip()
+        if ACC_COND_RE.search(raw):
+            continue   # 条件付きは入れない(accessory_notes で確認メモに出す)
+        p = _clean_acc(raw.strip("（()）"))
+        if p and not ACC_NEG.search(p) and not BAD_ACC_RE.search(p) and not re.search(r"office|オフィス", p, re.I) \
+                and not _is_state_acc(p, explicit=explicit):
+            out.append(p)
+    return _dedupe_acc(out)
 
 
 def _display_maker(model_text):
@@ -424,13 +507,30 @@ def parse_row(text):
     found = []
     for k in ("付属品", "付属", "サービス品", "特別サービス品"):
         for v in lab.get(k, []):
-            for a in _split_acc(v):
-                if a not in found:
-                    found.append(a)
-    for v in lab.get("接続端子", []) + lab.get("ポート", []) + lab.get("備考", []):
+            found += _split_acc(v, explicit=True)
+    for v in lab.get("接続端子", []) + lab.get("ポート", []):
         for a in _split_acc(v):
-            if ACCESSORY_RE.search(a) and a not in found and not re.search(r"hdmi|vga|dp|usb|type", a, re.I):
+            if ACCESSORY_RE.search(a) and not re.search(r"hdmi|vga|dp|usb|type", a, re.I):
                 found.append(a)
+    # 備考からは「付き・同梱・付属」等の明示があるものだけ拾う(状態・仕様の記載を拾わない)
+    for v in lab.get("備考", []):
+        for raw in _split_outside_paren(v):
+            if not re.search(r"付き|つき|同梱|付属|同封|付いて|ついて", raw):
+                continue
+            for a in _split_acc(raw):
+                if ACCESSORY_RE.search(a) and not re.search(r"hdmi|vga|dp|usb|type", a, re.I):
+                    found.append(a)
+    # 商品名の括弧内の「○○付属」(例: Surface Go2(キーボード付属))と、
+    # ラベルを問わない「外付け○○端子/子機」の明示表現は拾う
+    for ln in lines:
+        if ACC_COND_RE.search(ln):
+            continue
+        for m in re.finditer(r"[（(]([^）)]{1,30}?)(?:付属|付き|つき|同梱)[）)]", ln):
+            a = _clean_acc(m.group(1))
+            if a and ACCESSORY_RE.search(a) and not _is_state_acc(a):
+                found.append(a)
+        for m in re.finditer(r"外付け[^\s、,，）)]{0,14}?(?:端子|子機)", ln):
+            found.append(m.group(0))
     for i, ln in enumerate(lines):
         if LABEL_RE.match(ln) or ln.startswith("付属") or ln.startswith("※") or ln == title:
             continue
@@ -442,8 +542,13 @@ def parse_row(text):
             continue
         if ACCESSORY_RE.search(ln) and not find_maker(ln):
             for a in _split_acc(re.sub(r"着払い?\s*伝票(?:同封)?", "、", ln)):
-                if a not in found and a not in title:
+                if a not in title:
                     found.append(a)
+    found = _dedupe_acc(found)
+    # 「付属品なし」「本体だけ」等の指示があれば、既定のACアダプターを足さない。
+    # 明示された付属品がある場合はそちらを優先する(矛盾は送信前チェックで拾う)。
+    if not found and ACC_NONE_RE.search(t):
+        found = [NONE_ACC]
     return title, found
 
 
@@ -475,6 +580,8 @@ def _multi_models(lines):
 
 def _kind_default(text, title):
     """付属品の記載がないときの既定: パソコン→ACアダプター、モニター→電源ケーブル、スマホ・タブレットは書かない"""
+    if ACC_NONE_RE.search(text or ""):
+        return ""
     if re.search(r"モニター|ディスプレイ", title) and not re.search(r"cpu|メモリ", text, re.I):
         return "電源ケーブル"
     if re.search(r"iphone|ipad|スマホ|タブレット", title, re.I):
@@ -579,13 +686,15 @@ def items_from_rows(rows):
         else:
             d = _kind_default(t, title)
             acc.append(d if d else NONE_ACC)
-    seen, parts = set(), []
+    parts = []
     for a in acc:
-        for p in re.split(r"[、,，]", a):
+        for p in _split_outside_paren(a):
             p = p.strip()
-            if p and p not in seen and not BAD_ACC_RE.search(p):
-                seen.add(p)
+            if p and not BAD_ACC_RE.search(p):
                 parts.append(p)
+    parts = _dedupe_acc(parts)
+    if len(parts) > 1 and NONE_ACC in parts:
+        parts = [p for p in parts if p != NONE_ACC]
     return "\n".join(lines), parts
 
 
@@ -856,15 +965,33 @@ OFFICE_RE = re.compile(r"(?:新品\s*|中古\s*)?(?:microsoft|ms|ｍｓ|マイ�
 PACKAGING_RE = re.compile(r"^\s*(?:段ボール|ダンボール|箱)?\s*[0-9０-９]{2,3}\s*(?:サイズ|size|ｻｲｽﾞ)|^\s*(?:段ボール|ダンボール)", re.I)
 
 
-def acc_text(acc):
-    """付属品の文字。ACアダプターの記載がなく、マウスなどだけのときは ACアダプター も付ける。"""
-    acc = [x for x in acc if x != NONE_ACC] if any(x != NONE_ACC for x in acc) else acc
+def _has_pc_body(items):
+    """内訳にPC本体(またはモニター)があるか。付属品だけの発送では False。"""
+    for ln in (items or "").split("\n"):
+        ln = ln.strip()
+        if not ln:
+            continue
+        if find_maker(ln) or _display_maker(ln) or re.search(r"モニター|ディスプレイ|パソコン|ノート|デスクトップ|タブレット|スマホ|iPhone|iPad|Surface", ln, re.I):
+            return True
+        if re.search(r"\d+\s*台", ln) and not ACCESSORY_RE.search(re.sub(r"\d+\s*台", "", ln)):
+            return True
+    return False
+
+
+def acc_text(acc, items=None):
+    """付属品の文字。ACアダプターの記載がなく、マウスなどだけのときは ACアダプター も付ける。
+    ただし内訳にPC本体がない(付属品だけの発送)ときは付けない。"""
+    acc = _dedupe_acc([x for x in acc if x != NONE_ACC] if any(x != NONE_ACC for x in acc) else acc)
     if acc and all(x == NONE_ACC for x in acc):
         return ""
+    has_body = True if items is None else _has_pc_body(items)
     if not acc:
-        return DEFAULT_ACCESSORIES
-    if not any("アダプタ" in a or "充電器" in a for a in acc) and all(re.search(r"マウス|ケース|バッグ|バック|ストラップ|スタンド", a) for a in acc):
-        acc = [DEFAULT_ACCESSORIES] + acc
+        return DEFAULT_ACCESSORIES if has_body else ""
+    if has_body and not any(re.search(r"アダプタ|充電器|電源ケーブル|電源コード", a) for a in acc) \
+            and all(re.search(r"マウス|キーボード|ケース|バッグ|バック|ストラップ|スタンド|端子|子機|フィルム|タッチペン", a) for a in acc):
+        # デスクトップはACアダプターではなく電源ケーブル
+        default = "電源ケーブル" if re.search(r"OptiPlex|ProDesk|EliteDesk|ThinkCentre|ESPRIMO|Mate|デスクトップ", items or "", re.I) else DEFAULT_ACCESSORIES
+        acc = [default] + acc
     return "、".join(acc)
 
 
@@ -1027,16 +1154,24 @@ def chakubarai_hits(*recs):
 
 
 def add_chakubarai(blocks, notes, *recs):
-    """着払い伝票の記載があれば、付属品に「着払い伝票」を足す。何を見て足したかは確認メモに残す。"""
+    """着払い伝票の記載があれば、付属品に「着払い伝票」を足す。何を見て足したかは確認メモに残す。
+    「【要確認】」等の未確定な記載は自動で足さず、確認メモで警告する。"""
     hits = chakubarai_hits(*recs)
     if not hits:
         return blocks
+    uncertain = [h for h in hits if re.search(r"要確認|確認中|未定|要相談|検討中", h)]
+    confirmed = [h for h in hits if h not in uncertain]
+    if uncertain:
+        notes.append("着払い伝票の記載が未確定のため、自動では追加していません(確認してください: "
+                     + " / ".join(f"「{h}」" for h in uncertain[:3]) + ")")
+    if not confirmed:
+        return blocks
     for b in blocks:
-        accs = [x for x in re.split(r"[、,，]", b.get("accessories") or "") if x.strip()]
+        accs = [x.strip() for x in _split_outside_paren(b.get("accessories") or "") if x.strip()]
         if not any("着払" in x for x in accs):
             accs.append("着払い伝票")
-        b["accessories"] = "、".join(accs)
-    notes.append("着払い伝票を付属品に追加しました(見つけた記載: " + " / ".join(f"「{h}」" for h in hits[:3]) + ")")
+        b["accessories"] = "、".join(_dedupe_acc(accs))
+    notes.append("着払い伝票を付属品に追加しました(見つけた記載: " + " / ".join(f"「{h}」" for h in confirmed[:3]) + ")")
     return blocks
 
 
@@ -1055,11 +1190,9 @@ def merge_by_place(blocks):
             if x and x not in lines:
                 lines.append(x)
         tgt["items"] = "\n".join(lines)
-        accs = [x for x in re.split(r"[、,，]", tgt.get("accessories") or "") if x.strip()]
-        for x in re.split(r"[、,，]", b.get("accessories") or ""):
-            if x.strip() and x.strip() not in accs:
-                accs.append(x.strip())
-        tgt["accessories"] = "、".join(accs)
+        accs = [x.strip() for x in _split_outside_paren(tgt.get("accessories") or "") if x.strip()]
+        accs += [x.strip() for x in _split_outside_paren(b.get("accessories") or "") if x.strip()]
+        tgt["accessories"] = "、".join(_dedupe_acc(accs))
         tgt["recipient"] = tgt.get("recipient") or b.get("recipient")
         tgt["zip"] = tgt.get("zip") or b.get("zip")
         tgt["filled"] = list(dict.fromkeys((tgt.get("filled") or []) + (b.get("filled") or [])))
@@ -1307,11 +1440,12 @@ def ship_detail(rec):
         if not acc and case and vals(case, CASE["acc"]):
             acc = vals(case, CASE["acc"])
             filled.append("付属品")
-        blocks.append({"customer": cust, "date": date[:10], "items": items, "accessories": acc_text(acc),
+        blocks.append({"customer": cust, "date": date[:10], "items": items, "accessories": acc_text(acc, items),
                        "address": addr, "recipient": next((val(r, SHIP["t_to"]) for r in rows if val(r, SHIP["t_to"])), ""), "filled": filled,
                        "zip": zipc or (val(case, CASE["zip"]) if case and len(groups) == 1 else ""), "tel": "", "dept": "", "contact": ""})  # 伝票は出荷管理の情報だけ。案件管理の電話・部署・担当者は使わない
     if not case:
         notes.append("案件管理の対応レコードが見つからなかったため、出荷管理の情報だけで作りました。")
+    notes += accessory_notes([val(r, SHIP["t_item"]) for r in sub_rows(rec, SHIP["table"])])
     for b in blocks:  # 台数が入っていない内訳は、お知らせする(台数は勝手に決めない)
         miss = [ln for ln in (b.get("items") or "").split("\n") if ln and not re.search(r"\d\s*台|[×x]\s*\d", ln)]
         if miss:
@@ -1360,13 +1494,14 @@ def supp_detail(rec):
     for addr, rows in _group_by_address(sub_rows(rec, SUPP["table"]), SUPP).items():
         items, acc = items_from_rows([(val(r, SUPP["t_item"]), fmt_qty(val(r, SUPP["t_qty"]))) for r in rows])
         blocks.append({"customer": cust, "date": val(rec, SUPP["date"])[:10], "items": items,
-                       "accessories": acc_text(acc), "address": addr,
+                       "accessories": acc_text(acc, items), "address": addr,
                        "recipient": next((val(r, SUPP["t_to"]) for r in rows if val(r, SUPP["t_to"])), ""), "filled": [],
                        "zip": next((val(r, SUPP["t_zip"]) for r in rows if val(r, SUPP["t_zip"])), ""), "tel": "", "dept": "", "contact": ""})
     atts = _not_other(files_of(rec))
     for f in atts:
         f["checked"] = False
     s_notes = ["サポート管理の添付ファイルは、必要なものだけチェックしてください。"]
+    s_notes += accessory_notes([val(r, SUPP["t_item"]) for r in sub_rows(rec, SUPP["table"])])
     return {"kind": "サポート", "rec": val(rec, "$id"), "invoice": val(rec, SUPP["invoice"]) or val(rec, SUPP["id"]), "customer": cust,
             "blocks": add_chakubarai(merge_by_place(dedupe_blocks(blocks)), s_notes, rec), "attachments": atts, "notes": s_notes,
             "sales": sales_of((rec, APP_SUPPORT, "サポート管理"))}
