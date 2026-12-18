@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "出荷連絡ジェネレーター 連携(佐川・kintone)",
+  "version": "1.9",
+  "description": "佐川(e飛伝Ⅲ)の送り状番号を、自分のPCの出荷連絡ジェネレーターに渡します。また、自社ECの注文CSVを自動で取り込みます。さらに、ジェネレーターの依頼で kintone の納品書発行アプリを開き、納品書の作成ボタンを押します(PDFはChromeのダウンロードに保存されます)。",
+  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://e-hiden3.sagawa-exp.co.jp/*"], "js": ["content.js"], "run_at": "document_idle" },
+    { "matches": ["http://127.0.0.1/*"], "js": ["bridge.js"], "run_at": "document_idle" },
+    { "matches": ["https://*.cybozu.com/k/*"], "js": ["kintone.js"], "run_at": "document_idle" },
+    { "matches": ["https://pc-smile.jp/manage/*"], "js": ["ec.js"], "run_at": "document_idle" }
+  ]
+}

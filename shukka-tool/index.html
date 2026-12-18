@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出荷連絡ジェネレーター</title>
+<style>
+  :root { --bd:#e3e6ea; --ink:#1f2937; --mute:#6b7280; --accent:#2563eb; --bg:#f3f4f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Yu Gothic","Meiryo",system-ui,sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:10px 20px; display:flex; align-items:baseline; gap:12px; }
+  header b { font-size:16px; }
+  header small { color:var(--mute); font-size:12px; }
+  header a { margin-left:auto; color:var(--mute); font-size:12px; }
+  main { display:grid; grid-template-columns: 360px minmax(0,1fr); gap:16px; padding:16px 20px; max-width:1360px; margin:0 auto; align-items:start; }
+  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
+  .panel { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  #left { position:sticky; top:10px; max-height:calc(100vh - 20px); overflow:auto; margin-bottom:0; }
+  h2 { font-size:14px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  h2 .n { display:inline-flex; width:20px; height:20px; border-radius:50%; background:var(--accent); color:#fff; font-size:12px; align-items:center; justify-content:center; }
+  h2 small { font-weight:400; color:var(--mute); font-size:12px; }
+  input, textarea, select { width:100%; padding:6px 8px; border:1px solid var(--bd); border-radius:6px; font:inherit; background:#fff; color:var(--ink); }
+  input:focus, textarea:focus, select:focus { outline:2px solid #bfd3ff; border-color:#93b4ff; }
+  input[type=checkbox] { width:auto; }
+  textarea { resize:vertical; }
+  label { display:block; font-size:12px; color:var(--mute); margin:8px 0 2px; }
+  button { padding:6px 12px; border:1px solid var(--bd); background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
+  button:hover { background:#f6f7f9; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.primary:hover { background:#1d4fd8; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:6px; }
+  .list { margin-top:8px; }
+  .dh { font-size:12px; font-weight:700; color:#374151; margin:10px 2px 2px; }
+  .dh.today { color:#b45309; }
+  .rec { padding:5px 6px; border-radius:6px; font-size:13px; }
+  .rec:hover { background:#f3f6ff; }
+  .rec label.pick { display:flex; gap:8px; align-items:flex-start; margin:0; font-size:13px; color:inherit; cursor:pointer; }
+  .rec small { color:var(--mute); display:block; font-size:12px; line-height:1.4; }
+  .rec .cu { font-weight:600; }
+  details.past { margin-top:12px; border-top:1px dashed var(--bd); padding-top:6px; }
+  details.past > summary { cursor:pointer; color:var(--mute); font-size:12px; }
+  details.past .rec { opacity:.65; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  #status { margin-top:8px; font-size:13px; min-height:18px; white-space:pre-wrap; }
+  .ok { color:#067647; } .ng { color:#b42318; }
+  .warn { background:#fffaeb; border:1px solid #fedf89; color:#93370d; border-radius:6px; padding:6px 10px; font-size:12px; margin-top:8px; line-height:1.6; word-break:break-all; }
+  details.warn > summary { cursor:pointer; }
+  #files { font-size:13px; }
+  .file { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid #f0f1f3; flex-wrap:wrap; }
+  .file span.name { flex:1; min-width:200px; word-break:break-all; }
+  .file a { color:var(--accent); font-size:12px; }
+  .file input[type=text], .file select { width:auto; }
+  .card { border:1px solid var(--bd); border-radius:8px; padding:8px 12px 8px; margin-bottom:10px; }
+  .card .chd { display:grid; grid-template-columns: minmax(140px,1.6fr) 130px 110px minmax(120px,1.2fr); gap:8px; align-items:end; }
+  .card .ttl { font-weight:700; font-size:13px; line-height:1.3; }
+  .card .ttl small { color:var(--mute); font-weight:400; }
+  .card .chd label { margin:0 0 2px; }
+  .card .sum { color:var(--mute); font-size:12px; margin-top:6px; line-height:1.5; white-space:pre-wrap; }
+  .card details.more > summary { cursor:pointer; color:var(--accent); font-size:12px; margin-top:6px; }
+  @media (max-width:1100px){ .card .chd { grid-template-columns:1fr 1fr; } }
+  .tag { font-size:11px; border-radius:4px; padding:1px 6px; background:#eef2ff; color:#3730a3; margin-right:4px; font-weight:400; }
+  .tag.supp { background:#fef3c7; color:#92400e; }
+  .note { font-size:12px; color:var(--mute); margin-top:4px; }
+  #selBox { margin-top:8px; border:1px solid #cfe0ff; background:#f5f8ff; border-radius:8px; padding:4px 8px; }
+  #selBox .sel { display:flex; gap:6px; align-items:flex-start; font-size:12px; padding:3px 0; margin:0; color:inherit; }
+  #selBox .sel small { color:var(--mute); }
+  .grp { border:1px solid var(--bd); border-radius:8px; padding:8px 10px; margin-bottom:10px; }
+  .grp h3 { margin:0 0 6px; font-size:13px; }
+  .grp textarea { font-family:ui-monospace,Consolas,monospace; font-size:13px; line-height:1.6; }
+  table.sgt { width:100%; border-collapse:collapse; font-size:13px; }
+  table.sgt th { text-align:left; font-size:12px; color:var(--mute); font-weight:400; padding:0 6px 4px 0; }
+  table.sgt td { padding:4px 6px 4px 0; border-top:1px solid #f0f1f3; vertical-align:middle; }
+  table.sgt input, table.sgt select { padding:4px 6px; }
+  .sub { color:var(--mute); font-size:12px; margin-top:6px; }
+.addr{position:relative;cursor:default}
+.addr:hover::after{content:attr(data-full);position:absolute;left:0;top:100%;z-index:50;margin-top:2px;padding:4px 8px;max-width:360px;width:max-content;white-space:normal;background:#1d2939;color:#fff;font-size:11px;line-height:1.4;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+<header><b>出荷連絡ジェネレーター</b><small>kintoneの出荷データから、佐川の取込CSV・納品書・チャットワーク文面を作ります</small>
+  <a href="/fields" target="_blank">項目コード確認</a></header>
+<main>
+  <aside class="panel" id="left">
+    <h2>案件を選ぶ <small>(複数OK)</small></h2>
+    <div class="row">
+      <input id="q" placeholder="会社名・請求書番号(空欄=これから出す順)">
+      <button class="primary" id="search">検索</button>
+    </div>
+    <div id="selBox" hidden></div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="list" id="list"></div>
+  </aside>
+
+  <div id="right">
+    <section class="panel">
+      <h2><span class="n">1</span>内容の確認 <small>送り状番号は、あとで佐川から読み込めます</small></h2>
+      <div id="cards" class="sub">左の一覧で案件にチェックを入れると、ここに出ます。</div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">2</span>佐川の伝票 <small>個口数・着日・便を決めて、取込CSVを作ります</small></h2>
+      <div id="sgTable">案件を選ぶと、ここに出ます。</div>
+      <div class="actions">
+        <button id="sagawaMake" class="primary">佐川の取込CSVを作る</button>
+        <span style="color:var(--mute);font-size:12px">→ 佐川で取り込んで印刷したら →</span>
+        <button id="sagawaPush">送り状番号を読み込む(拡張機能)</button>
+        <button id="sagawaCsv">CSVから読み込む</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+      </div>
+      <div id="sg" class="sub"></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">3</span>納品書PDF <small>チェックしたものを送ります</small></h2>
+      <div id="files">案件を選ぶと、添付ファイルが出ます。</div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" id="nouhinMake">kintoneの納品書発行で作成して添付(拡張機能)</button>
+        <span id="nouhinMsg" class="sub"></span>
+      </div>
+      <div id="nouhinList" style="margin-top:6px"></div>
+      <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--accent);font-size:12px">手元のPDF(kintoneで保存したもの)を追加</summary>
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <select id="dlSel" style="width:auto;max-width:60%"></select>
+          <button type="button" id="dlAdd">追加</button><button type="button" id="dlReload">更新</button>
+          <input type="file" id="dlFile" accept="application/pdf" style="width:auto">
+        </div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">4</span>営業への文面と送信 <small>担当営業ごとに分けています</small></h2>
+      <details id="cwBox" class="sub" style="margin:8px 0">
+        <summary>送信先の設定(営業ごとのチャットワークのルーム)</summary>
+        <div style="margin-top:8px">チャットワークのAPIトークン: <input id="cwTok" type="password" size="36" autocomplete="off" placeholder="入っていないときだけ、ここに貼って保存"> <small id="cwTokSt"></small></div>
+        <div id="cwRows" style="margin-top:8px"></div>
+        <datalist id="cwReps"></datalist>
+        <div style="margin-top:6px">担当が上の名前に当てはまらないとき:
+          <select id="cwDef"></select></div>
+        <div class="actions"><button id="cwSave">この送信先を保存</button> <span id="cwMsg"></span></div>
+      </details>
+      <div id="msgs" class="sub">案件を選ぶと、ここに文面が出ます。</div>
+      <div class="actions">
+        <button class="primary" id="send">チャットワークに送信(PDF添付)</button>
+        <button id="copy">文面だけコピー</button>
+      </div>
+      <div id="status"></div>
+    </section>
+
+    <section class="panel" id="ecPanel">
+      <details id="ecBox">
+        <summary style="cursor:pointer;font-weight:600">自社ECの伝票作成 <small style="font-weight:400;color:var(--mute)">「ECを更新する」で新しい注文を足して、選んだものを佐川の取込CSVにします(チャットワークの連絡はしません)</small></summary>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="primary" id="ecAuto">ECを更新する</button><button type="button" id="ecPick">CSVのファイルで更新</button><span id="ecUpdated" class="sub"></span><input type="file" id="ecFile" accept=".csv,text/csv" hidden>
+        </div>
+        <div id="ecTools" class="actions" hidden style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:12px">進行で絞る <select id="ecFilter" style="width:auto"></select></label>
+          <label style="font-size:12px"><input type="checkbox" id="ecHideMade" checked> 伝票作成済みを隠す</label>
+          <input id="ecSearch" placeholder="番号・宛名・住所で探す" size="20">
+          <button type="button" id="ecSelShown">表示中をすべて選ぶ</button><button type="button" id="ecSelNone">すべて外す</button>
+          <span id="ecCount" class="sub"></span>
+        </div>
+        <div id="ecMsg" class="sub" style="white-space:pre-wrap"></div>
+        <div id="ecTable" style="margin-top:8px;overflow-x:auto"></div>
+        <div class="actions" id="ecActions" hidden><button class="primary" id="ecMake">佐川の取込CSVを作る</button></div>
+        <div id="ecResult" class="sub" style="white-space:pre-wrap"></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const md = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${+m[2]}/${+m[3]}` : (iso || ''); };
+const status = (t, ok) => { $('status').textContent = t; $('status').className = ok ? 'ok' : 'ng'; };
+const sizeLabel = (n) => { n = Number(n); return n ? (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB') : ''; };
+async function readJson(res) {
+  const t = await res.text();
+  try { return JSON.parse(t); }
+  catch (e) { throw new Error('アプリの応答が想定と違います(' + res.status + ' ' + t.slice(0, 40) + ')。古い版が動いたままかもしれません。黒い画面を閉じて、start.bat をもう一度ダブルクリックしてください。'); }
+}
+const today = () => { const t = new Date(), p = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+
+const selected = [];   // 選んだ順: {key, data, el}
+const checkedFiles = {}; // fileKey -> true/false (画面で変えた分)
+
+function blockMessage(el) {
+  const g = (k) => el.querySelector('[data-k="' + k + '"]').value;
+  return [
+    `納品先の顧客名:${g('customer')}`,
+    `納品内訳:${g('items')}`,
+    `納品日時:${md(g('date'))}`,
+    `送り状番号:${g('tracking').trim()}`,
+    `配送業者:${g('carrier')}`,
+    `付属品:${g('accessories')}`,
+    `住所:${g('address')}`,
+    '-'.repeat(72),
+  ].join('\n');
+}
+const allCards = () => selected.flatMap(s => s.cards);
+const repOf = s => (s.data.sales || '').trim() || '担当営業なし(未設定)';
+function groups() {
+  const m = new Map();
+  selected.forEach(s => { const r = repOf(s); if (!m.has(r)) m.set(r, []); m.get(r).push(s); });
+  return [...m.entries()].map(([rep, list]) => ({ rep, list }));
+}
+const routes = {}; // 担当名 -> {room, matched}
+async function loadRoute(rep) {
+  if (routes[rep]) return;
+  routes[rep] = { room: '…', matched: '' };
+  try { routes[rep] = await readJson(await fetch('/api/chatwork_route?rep=' + encodeURIComponent(rep))); } catch (e) { routes[rep] = { room: '?', matched: '' }; }
+  refresh();
+}
+const routeLabel = rep => { const r = routes[rep]; return !r ? '' : r.matched ? ` → 送信先: ${r.matched}さんのルーム(${r.room})` : ` → 送信先: 既定のルーム(${r.room})`; };
+function groupText(g) { return g.list.flatMap(s => s.cards).map(blockMessage).join('\n') + '\nよろしくお願いいたします。'; }  // 案件のあと、最後の区切り線の下に1回だけ
+function refresh() {
+  allCards().forEach(el => { const g = k => el.querySelector('[data-k="' + k + '"]').value; const sm = el.querySelector('.sum'); if (sm) sm.textContent = g('items').split('\n').filter(Boolean).join(' / ') + (g('address') ? '\n' + g('address') : ''); });
+  const box = $('msgs'); const gs = groups();
+  if (!gs.length) { box.textContent = '案件を選ぶと、ここに文面が出ます。'; return; }
+  [...box.querySelectorAll('.grp')].forEach(el => { if (!gs.some(g => g.rep === el.dataset.rep)) el.remove(); });
+  if (!box.querySelector('.grp')) box.textContent = '';
+  gs.forEach(g => {
+    let el = [...box.querySelectorAll('.grp')].find(e => e.dataset.rep === g.rep);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'grp'; el.dataset.rep = g.rep;
+      el.innerHTML = '<h3></h3><textarea rows="10"></textarea>'; box.appendChild(el);
+    }
+    loadRoute(g.rep);
+    el.querySelector('h3').textContent = `担当: ${g.rep}(${g.list.length}件: ${g.list.map(s => s.data.invoice || s.data.customer).join('、')})${routeLabel(g.rep)}`;
+    el.querySelector('textarea').value = groupText(g);
+  });
+}
+function renderSelected() {
+  const box = $('selBox'); box.innerHTML = '';
+  const listed = new Set([...$('list').querySelectorAll('.rec')].map(r => r.dataset.key));
+  const hidden = selected.filter(s => !listed.has(s.key));  // 今の一覧に出ていない選択済みだけ、ここに出す
+  box.hidden = !hidden.length;
+  if (!hidden.length) return;
+  const h = document.createElement('div'); h.style.cssText = 'font-size:12px;color:#475467;font-weight:700'; h.textContent = `他の検索で選んだ案件(${hidden.length}件・チェックを外すと解除)`; box.appendChild(h);
+  hidden.forEach(s => {
+    const d = document.createElement('label'); d.className = 'sel';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+    cb.addEventListener('change', () => {
+      const i = selected.findIndex(x => x.key === s.key); if (i >= 0) selected.splice(i, 1);
+      [...$('list').querySelectorAll('.rec')].forEach(r => { if (r.dataset.key === s.key) r.querySelector('input').checked = false; });
+      renderCards();
+    });
+    const t = document.createElement('span');
+    t.innerHTML = `${esc(s.data.invoice || '(番号なし)')} ${esc(s.data.customer || '')}<br><small>担当: ${esc(repOf(s))}</small>`;
+    d.append(cb, t); box.appendChild(d);
+  });
+}
+
+function makeCard(s, b) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  const filled = (b.filled || []).length ? `(案件管理から補った項目: ${b.filled.join('・')})` : '';
+  el.innerHTML = `
+    <div class="chd">
+      <div class="ttl"><span class="tag ${s.data.kind === 'サポート' ? 'supp' : ''}">${esc(s.data.kind)}</span>${esc(s.data.invoice)} <small>#${esc(s.data.rec)}</small><br>${esc(s.data.customer)}</div>
+      <div><label>納品日</label><input data-k="date" type="date"></div>
+      <div><label>配送業者</label><select data-k="carrier"><option value="佐川急便" selected>佐川急便</option><option value="ヤマト運輸">ヤマト運輸</option></select></div>
+      <div><label>送り状番号</label><input data-k="tracking" placeholder="貼り付け/自動で入ります"></div>
+    </div>
+    <div class="sum"></div>
+    <details class="more"><summary>内容を直す(顧客名・内訳・付属品・住所・郵便番号・電話)</summary>
+      <div class="grid2">
+        <div><label>納品先の顧客名</label><input data-k="customer"></div>
+        <div><label>部署・担当者(佐川の宛名2行目)</label><input data-k="dept"></div>
+      </div>
+      <label>納品内訳(メーカー 筐体名 台数)</label><textarea data-k="items" rows="2"></textarea>
+      <div class="grid2">
+        <div><label>付属品</label><textarea data-k="accessories" rows="2"></textarea></div>
+        <div><label>住所</label><textarea data-k="address" rows="2"></textarea></div>
+        <div><label>郵便番号</label><input data-k="zip"></div>
+        <div><label>電話番号(なければ空欄)</label><input data-k="tel"></div>
+      </div>
+    </details>
+    <div class="note">${esc(filled)}</div>
+    <div class="note sgnote"></div>`;
+  el.dataset.invoice = s.data.invoice || '';
+  const set = { customer: b.customer, date: b.date || today(), items: b.items, accessories: b.accessories, address: b.address };
+  Object.keys(set).forEach(k => { el.querySelector('[data-k="' + k + '"]').value = set[k] || ''; });
+  const t0 = today();
+  el._sg = {};
+  const mkSg = (k, html, v) => { const w = document.createElement('div'); w.innerHTML = html; const i = w.firstElementChild; i.dataset.k = k; if (v != null) i.value = v; el._sg[k] = i; };
+  mkSg('inc', '<input type="checkbox" checked title="チェックを外すと、この案件は送り状CSVに入れません">');
+  mkSg('shipdate', '<input type="date">', t0);
+  mkSg('deliverdate', '<input type="date">', b.date || t0);
+  mkSg('slips', '<input type="number" min="1" style="width:70px">', 1);
+  mkSg('svc', '<select><option value="auto">自動</option><option value="normal">飛脚宅配便</option><option value="air">飛脚航空便(翌日配送)</option></select>', 'auto');
+  mkSg('kind', '<select><option value="">自動</option><option value="n">ノートPC(n001)</option><option value="m">スマホ・タブレット(m001)</option></select>', '');
+  const extra = { zip: b.zip, tel: b.tel, dept: [b.dept, b.contact].filter(Boolean).join(' ') };
+  Object.keys(extra).forEach(k => { el.querySelector('[data-k="' + k + '"]').value = extra[k] || ''; });
+  el.dataset.recipient = b.recipient || '';
+  el.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => { refresh(); scheduleResolve(); }));
+  Object.values(el._sg).forEach(i => { i.addEventListener('input', scheduleResolve); i.addEventListener('change', scheduleResolve); });
+  return el;
+}
+
+function renderCards() {
+  const box = $('cards');
+  box.innerHTML = '';
+  selected.forEach(s => s.cards.forEach(c => box.appendChild(c)));
+  if (!selected.length) { box.className = 'sub'; box.textContent = '左の一覧で案件にチェックを入れると、ここに出ます。'; } else box.className = '';
+  const notes = selected.flatMap(s => (s.data.notes || []).map(n => `${s.data.invoice || s.key}: ${n}`));
+  if (notes.length) { const n = document.createElement('details'); n.className = 'warn'; n.innerHTML = `<summary>確認メモ ${notes.length}件</summary>` + notes.map(esc).join('<br>'); box.appendChild(n); }
+  renderSgTable();
+  renderSelected(); renderFiles(); refresh();
+}
+function renderSgTable() {
+  const box = $('sgTable'); box.innerHTML = '';
+  const cards = allCards();
+  if (!cards.length) { box.textContent = '案件を選ぶと、ここに出ます。'; return; }
+  const t = document.createElement('table'); t.className = 'sgt';
+  t.innerHTML = '<tr><th>CSVに入れる案件</th><th>出荷日</th><th>着日</th><th>個口数</th><th>便</th><th>品名</th></tr>';
+  cards.forEach(el => {
+    const tr = document.createElement('tr');
+    const first = document.createElement('td'); first.style.maxWidth = '230px';
+    first.innerHTML = `<span class="incbox"></span>${esc(el.dataset.invoice || '')} ${esc(el.querySelector('[data-k="customer"]').value)}<br><small class="addr" style="color:#667085">${esc(el.querySelector('[data-k="address"]').value.slice(0, 22))}</small>`;
+    const adr = first.querySelector('.addr');  // カーソルを合わせると、住所の全体を小さく表示(今の入力欄の値)
+    adr.addEventListener('mouseenter', () => { adr.dataset.full = el.querySelector('[data-k="address"]').value; });
+    first.querySelector('.incbox').appendChild(el._sg.inc);
+    tr.appendChild(first);
+    const dim = () => { tr.style.opacity = el._sg.inc.checked ? '' : '.45'; };
+    el._sg.inc.addEventListener('change', dim); dim();
+    el._sgNote = {};
+    ['shipdate', 'deliverdate', 'slips', 'svc', 'kind'].forEach(k => { const td = document.createElement('td'); td.appendChild(el._sg[k]);
+      if (k === 'svc' || k === 'kind') { const n = document.createElement('div'); n.style.cssText = 'font-size:11px;color:#6b7280;margin-top:2px;line-height:1.3'; td.appendChild(n); el._sgNote[k] = n; }
+      tr.appendChild(td); });
+    t.appendChild(tr);
+  });
+  box.appendChild(t);
+  scheduleResolve();
+}
+
+const extraFiles = []; // 手元のPDF {id,name,local|data_b64}
+const fid = f => f.generated ? 'gen:' + f.key : f.fileKey || f.id;
+function currentFiles() {
+  const seen = new Set(), out = [];
+  selected.forEach(s => (s.data.attachments || []).forEach(f => { if (!seen.has(fid(f))) { seen.add(fid(f)); out.push({ ...f, label: s.data.invoice || s.data.customer, owner: s.key }); } }));
+  extraFiles.forEach(f => out.push({ ...f, label: '手元のPDF', checked: true, tag: 'kintoneで出力', owner: f.owner || (selected[0] && selected[0].key) || '' }));
+  return out;
+}
+const pvSrc = {}; // id -> 最後に表示したURL(同じなら再読み込みしない)
+function fileUrl(f) {
+  if (f.generated) { const o = genOpts[fid(f)] || {}; return `/api/nouhin?key=${encodeURIComponent(f.key)}&subject=${encodeURIComponent(o.subject || '')}&note=${encodeURIComponent(o.note || '')}`; }
+  if (f.local) return `/api/download_file?name=${encodeURIComponent(f.local)}`;
+  if (f.data_b64) return f.url || (f.url = URL.createObjectURL(f.blob));
+  return `/api/file?key=${encodeURIComponent(f.fileKey)}&name=${encodeURIComponent(f.name)}`;
+}
+function isChecked(f) { return fid(f) in checkedFiles ? checkedFiles[fid(f)] : !!f.checked; }
+function renderPreview(files) {
+  const box = $('preview'); if (!box) return; box.innerHTML = '';
+  const on = files.filter(isChecked);
+  if (!on.length) { box.textContent = '選んだPDFがここに出ます。'; return; }
+  on.forEach(f => {
+    const w = document.createElement('div'); w.className = 'pv';
+    const hd = document.createElement('div'); hd.className = 'hd';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+    cb.addEventListener('change', () => { checkedFiles[fid(f)] = false; renderFiles(); });
+    const t = document.createElement('span'); t.textContent = `[${f.label}] ${f.name}`;
+    hd.append(cb, t);
+    const fr = document.createElement('iframe'); fr.src = fileUrl(f) + '#view=FitH';
+    w.append(hd, fr); box.appendChild(w);
+  });
+}
+const genOpts = {}; // gen:key -> {subject, note} (画面で変えた分)
+function renderFiles() {
+  const box = $('files'); box.innerHTML = '';
+  const files = currentFiles();
+  if (!files.length) { box.textContent = selected.length ? '添付ファイルがありません(文面だけ送ることになります)。' : '案件を選ぶと、添付ファイルが出ます。'; renderPreview([]); return; }
+  files.forEach(f => {
+    const row = document.createElement('div'); row.className = 'file';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.id = fid(f); cb.dataset.key = f.fileKey || ''; if (f.local) cb.dataset.local = f.local; if (f.data_b64) cb.dataset.b64 = f.id; cb.dataset.name = f.name;
+    if (f.generated) { cb.dataset.gen = f.key; }
+    cb.checked = fid(f) in checkedFiles ? checkedFiles[fid(f)] : !!f.checked;
+    cb.addEventListener('change', () => { checkedFiles[fid(f)] = cb.checked; renderPreview(currentFiles()); });
+    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = `${f.label}  ${f.name} ${f.generated ? '' : sizeLabel(f.size)}`; if (f.tag) { const tg = document.createElement('small'); tg.style.cssText = 'display:block;color:#6b7280'; tg.textContent = f.tag.startsWith('kintone「納品書発行」') ? 'kintone「納品書発行」の内容から作成' : f.tag; nm.appendChild(tg); }
+    const a = document.createElement('a'); a.textContent = '開いて確認'; a.target = '_blank';
+    row.append(cb, nm, a);
+    if (f.generated) {
+      const o = genOpts[fid(f)] = genOpts[fid(f)] || { subject: f.subject || 'パソコン', note: f.note || '' };
+      const mk = (ph, k, w) => { const i = document.createElement('input'); i.type = 'text'; i.placeholder = ph; i.value = o[k]; i.style.cssText = 'margin-left:8px;width:' + w; i.addEventListener('input', () => { o[k] = i.value; setHref(); }); i.addEventListener('change', () => renderPreview(currentFiles())); return i; };
+      const setHref = () => { a.href = `/api/nouhin?key=${encodeURIComponent(f.key)}&subject=${encodeURIComponent(o.subject)}&note=${encodeURIComponent(o.note)}`; };
+      setHref();
+      row.append(mk('件名', 'subject', '9em'), mk('備考', 'note', '14em'));
+    } else {
+      a.href = f.local ? `/api/download_file?name=${encodeURIComponent(f.local)}` : f.data_b64 ? URL.createObjectURL(f.blob) : `/api/file?key=${encodeURIComponent(f.fileKey)}&name=${encodeURIComponent(f.name)}`;
+    }
+    if (f.id && (f.local || f.data_b64)) {
+      const sel = document.createElement('select'); sel.style.cssText = 'width:auto;margin-left:8px';
+      selected.forEach(x => { const o = document.createElement('option'); o.value = x.key; o.textContent = `${x.data.invoice || x.data.customer}(${repOf(x)})`; sel.appendChild(o); });
+      sel.value = f.owner; sel.addEventListener('change', () => { const e = extraFiles.find(z => z.id === f.id); if (e) e.owner = sel.value; });
+      row.append(sel);
+    }
+    box.appendChild(row);
+  });
+  renderPreview(files);
+}
+async function loadDownloads() {
+  const sel = $('dlSel'); sel.innerHTML = '';
+  try {
+    const d = await readJson(await fetch('/api/downloads'));
+    (d.files || []).forEach(f => { const o = document.createElement('option'); o.value = f.name; o.textContent = `${f.time}  ${f.name}`; sel.appendChild(o); });
+    if (!sel.options.length) sel.innerHTML = '<option value="">(最近のPDFが見つかりません)</option>';
+  } catch (e) { sel.innerHTML = '<option value="">(' + e.message + ')</option>'; }
+}
+$('dlReload').onclick = loadDownloads;
+$('dlAdd').onclick = () => {
+  const n = $('dlSel').value; if (!n) return;
+  if (!extraFiles.some(x => x.local === n)) { extraFiles.push({ id: 'dl:' + n, name: n, local: n }); }
+  currentFiles().forEach(f => { if (f.generated) checkedFiles[fid(f)] = false; });
+  renderFiles();
+};
+$('dlFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { status('5MBを超えるPDFはChatworkに送れません', false); return; }
+  const r = new FileReader();
+  r.onload = () => { extraFiles.push({ id: 'up:' + Date.now(), name: f.name, data_b64: r.result.split(',')[1], blob: f });
+    currentFiles().forEach(x => { if (x.generated) checkedFiles[fid(x)] = false; }); renderFiles(); e.target.value = ''; };
+  r.readAsDataURL(f);
+};
+loadDownloads();
+
+// ---- kintoneの納品書発行アプリで納品書を作らせ、ダウンロードされたPDFを自動で添付する(Chrome拡張機能が、作成ボタンを押す) ----
+let extReady = false;
+window.addEventListener('message', e => {
+  const d = e.data; if (e.source !== window || !d || typeof d !== 'object') return;
+  if (d.shukka === 'ack') extReady = true;
+  if (d.shukka === 'progress') { if (d.ec) ecProgress(d); else nouhinProgress(d); }
+});
+let nouhinJobs = [], nouhinRun = [], nouhinSince = 0, nouhinTimer = null;
+function nouhinSay(t) { $('nouhinMsg').textContent = t; }
+const ST = { wait: '待っています', run: '作成中…', pdf: 'PDFを待っています…', ok: '✓ 添付しました', ng: '⚠ 失敗', nofile: '⚠ PDFが見つかりません' };
+function nouhinRender() {
+  const box = $('nouhinList'); box.textContent = '';
+  nouhinJobs.forEach((j, i) => {
+    const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:3px 0;font-size:12px';
+    const t = document.createElement('span'); t.textContent = `${j.label} — ${ST[j.state] || ''}${j.err ? ' ' + j.err : (j.note && (j.state === 'run' || j.state === 'pdf') ? ' ' + j.note : '')}`;
+    if (j.state === 'ng' || j.state === 'nofile') t.style.color = 'var(--danger, #c0392b)';
+    r.appendChild(t);
+    if (j.state === 'ng' || j.state === 'nofile') {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'もう一度'; b.onclick = () => nouhinRetry(i); r.appendChild(b);
+    }
+    box.appendChild(r);
+  });
+}
+function nouhinProgress(d) {
+  if (d.error && d.status === undefined) { nouhinSay('⚠ ' + d.error); return; }
+  const j = nouhinJobs[nouhinRun[d.index]];
+  if (d.status === 'start' && j) { j.state = 'run'; j.note = ''; }
+  if (d.status === 'stage' && j) { j.note = d.text || ''; if (/PDFを作っています/.test(d.text || '')) j.state = 'pdf'; }
+  if (d.status === 'clicked' && j) { j.state = 'pdf'; }
+  if (d.status === 'failed' && j) {
+    j.failed = true; j.state = 'ng'; j.err = d.error || '';
+    if (d.candidates && d.candidates.length) j.err += ' 画面で見つかったボタン: ' + d.candidates.join(' / ');
+  }
+  if (d.status === 'stage') nouhinSay(`kintone(${d.index + 1}/${d.total}) ${d.label || ''}: ${d.text}`);
+  nouhinRender();
+}
+const nouhinActive = j => j.state === 'wait' || j.state === 'run' || j.state === 'pdf';
+async function nouhinPoll() {
+  try {
+    const d = await readJson(await fetch('/api/downloads?since=' + encodeURIComponent(nouhinSince)));
+    for (const f of (d.files || []).slice().reverse()) {   // 古い順
+      if (extraFiles.some(x => x.local === f.name)) continue;
+      const nm = f.name.replace(/\s/g, '');
+      let job = nouhinJobs.find(j => !j.file && nouhinActive(j) && j.key && ((j.invoice && nm.includes(j.invoice)) || (j.core && nm.includes(j.core))));
+      if (!job) job = nouhinJobs.find(j => !j.file && nouhinActive(j));
+      if (!job) continue;
+      job.file = f.name; job.state = 'ok'; job.err = '';
+      extraFiles.push({ id: 'dl:' + f.name, name: f.name, local: f.name, owner: job.key });
+      currentFiles().forEach(x => { if (x.generated) checkedFiles[fid(x)] = false; });
+      renderFiles(); loadDownloads(); nouhinRender();
+    }
+  } catch (e) { /* 次の回でもう一度 */ }
+  const pending = nouhinJobs.filter(j => !j.file && nouhinActive(j)).length;
+  if (!pending || Date.now() / 1000 - nouhinSince > 180 + 100 * nouhinRun.length) {
+    clearInterval(nouhinTimer); nouhinTimer = null;
+    nouhinJobs.forEach(j => { if (!j.file && (j.state === 'pdf' || j.state === 'run' || j.state === 'wait')) { j.state = 'nofile'; j.err = j.err || '(ダウンロードフォルダに、新しいPDFが出ませんでした)'; } });
+    nouhinRender();
+    const ok = nouhinJobs.filter(j => j.file).length;
+    nouhinSay(ok === nouhinJobs.length ? `✓ ${ok}件のPDFを添付しました(下の一覧で確認できます)` : `${ok}/${nouhinJobs.length}件のPDFを添付しました。失敗した案件は、上の一覧の「もう一度」で、その案件だけやり直せます。`);
+  }
+}
+async function nouhinStart(idxs) {   // idxs: nouhinJobs の何番目を実行するか
+  const jobs = idxs.map(i => nouhinJobs[i]);
+  const creating = jobs.filter(j => j.create);
+  if (creating.length && !confirm('納品書発行アプリに、次の請求書番号のレコードがまだありません。\nkintoneに新しいレコードを作ってから、納品書を出力します。よろしいですか?\n\n' + creating.map(j => j.label).join('\n'))) { nouhinSay('中止しました。'); return; }
+  nouhinRun = idxs; nouhinSince = Date.now() / 1000 - 3;
+  jobs.forEach(j => { j.state = 'wait'; j.err = ''; j.note = ''; j.failed = false; j.file = ''; });
+  nouhinRender();
+  nouhinSay(`kintoneで${jobs.length}件の納品書を作成します${creating.length ? `(うち${creating.length}件は、納品書発行のレコードも新規に作ります)` : ''}…(開いたタブは自動で閉じます)`);
+  window.postMessage({ shukka: 'open', jobs: jobs.map(j => ({ url: j.url, label: j.label })) }, '*');
+  if (nouhinTimer) clearInterval(nouhinTimer);
+  nouhinTimer = setInterval(nouhinPoll, 2000);
+}
+async function nouhinRetry(i) {
+  const j = nouhinJobs[i]; if (!j) return;
+  extReady = false; window.postMessage({ shukka: 'ping' }, '*');
+  await new Promise(r => setTimeout(r, 500));
+  if (!extReady) { nouhinSay('Chrome拡張機能が見つかりません。chrome://extensions で「更新」してください。'); return; }
+  try {   // その間に納品書発行アプリのレコードが出来ていることがあるので、URLを取り直す
+    const d = await readJson(await fetch('/api/nouhin_url?invoice=' + encodeURIComponent(j.invoice)));
+    if (d.error) throw new Error(d.error);
+    j.url = d.url; j.create = !!d.create;
+  } catch (e) { nouhinSay('⚠ ' + j.label + ': ' + e.message); return; }
+  nouhinStart([i]);
+}
+$('nouhinMake').onclick = async () => {
+  if (!selected.length) { nouhinSay('先に案件を選んでください。'); return; }
+  extReady = false; window.postMessage({ shukka: 'ping' }, '*');
+  await new Promise(r => setTimeout(r, 500));
+  if (!extReady) { nouhinSay('Chrome拡張機能が見つかりません。sagawa-extension を入れ直してください(chrome://extensions で「更新」)。'); return; }
+  nouhinSay('kintoneの納品書発行アプリを探しています…');
+  const jobs = [];
+  for (const s of selected) {
+    const inv = (s.data.invoice || '').trim();
+    if (!inv) { nouhinSay(`⚠ 「${s.data.customer}」は請求書番号がないので、納品書発行アプリで探せません。`); continue; }
+    try {
+      const r = await fetch('/api/nouhin_url?invoice=' + encodeURIComponent(inv));
+      const d = await readJson(r); if (!r.ok || d.error) throw new Error(d.error);
+      jobs.push({ url: d.url, create: !!d.create, label: inv + ' ' + (s.data.customer || ''), key: s.key, rec: s.data.rec, invoice: inv, core: (s.data.customer || '').replace(/株式会社|有限会社|学校法人|医療法人|社会福祉法人|\s|　/g, '').slice(0, 6), state: 'wait' });
+    } catch (e) { jobs.push({ url: '', create: false, label: inv + ' ' + (s.data.customer || ''), key: s.key, invoice: inv, core: '', state: 'ng', err: e.message }); }
+  }
+  if (!jobs.length) return;
+  nouhinJobs = jobs;
+  const go = jobs.map((j, i) => i).filter(i => nouhinJobs[i].state !== 'ng');
+  nouhinRender();
+  if (!go.length) { nouhinSay('作成できる案件がありません。'); return; }
+  nouhinStart(go);
+};
+const selectedFiles = () => [...$('files').querySelectorAll('input[type=checkbox]')].filter(c => c.checked).map(c => {
+  const f = currentFiles().find(x => fid(x) === c.dataset.id) || {};
+  const owner = f.owner || '';
+  if (c.dataset.local) return { local: c.dataset.local, name: c.dataset.name, owner };
+  if (c.dataset.b64) { const e = extraFiles.find(x => x.id === c.dataset.b64); return { data_b64: e.data_b64, name: e.name, owner }; }
+  if (!c.dataset.gen) return { fileKey: c.dataset.key, name: c.dataset.name, owner };
+  const o = genOpts[c.dataset.id] || {};
+  return { generated: true, key: c.dataset.gen, name: c.dataset.name, subject: o.subject || '', note: o.note || '', owner };
+});
+
+async function toggle(r, on, cb) {
+  const i = selected.findIndex(s => s.key === r.key);
+  if (!on) { if (i >= 0) selected.splice(i, 1); renderCards(); return; }
+  if (i >= 0) return;
+  cb.disabled = true; status('読み込み中…', true);
+  try {
+    const res = await fetch('/api/shipment?key=' + encodeURIComponent(r.key));
+    const data = await readJson(res);
+    if (!res.ok) throw new Error(data.error);
+    const s = { key: r.key, data, cards: [] };
+    const sig = (b) => [b.customer, b.date, b.items, b.address].map(x => String(x || '').normalize('NFKC').replace(/\s+/g, '')).join('|');
+    const have = new Set(selected.flatMap(o => o.sigs));
+    s.sigs = []; s.dups = 0;
+    s.cards = data.blocks.filter(b => { const k = sig(b); if (have.has(k)) { s.dups++; return false; } have.add(k); s.sigs.push(k); return true; })
+      .map(b => makeCard(s, b));
+    if (s.dups) (data.notes = data.notes || []).push(`他の案件と同じ内容のブロックが${s.dups}件あったので、1つにまとめました。`);
+    selected.push(s);
+    status('', true);
+  } catch (e) { cb.checked = false; status(e.message, false); }
+  finally { cb.disabled = false; }
+  renderCards();
+}
+
+let searchSeq = 0;
+async function search() {
+  const my = ++searchSeq;  // 古い検索結果が後から届いても上書きしない
+  $('list').innerHTML = '読み込み中…';
+  $('warn').hidden = true;
+  try {
+    const res = await fetch('/api/shipments?q=' + encodeURIComponent($('q').value));
+    const data = await readJson(res);
+    if (my !== searchSeq) return;
+    if (!res.ok) throw new Error(data.error);
+    if (data.warnings && data.warnings.length) { $('warn').hidden = false; $('warn').innerHTML = data.warnings.map(esc).join('<br>'); }
+    $('list').innerHTML = data.records.length ? '' : '該当なし';
+    const kw = $('q').value.trim();
+    const wd = ['日', '月', '火', '水', '木', '金', '土'];
+    const rel = (iso) => { const d = Math.round((new Date(iso + 'T00:00:00') - new Date(data.today + 'T00:00:00')) / 86400000); return d === 1 ? '明日' : d === 2 ? 'あさって' : ''; };
+    const mkRec = (r) => {
+      const d = document.createElement('div');
+      d.className = 'rec'; d.dataset.key = r.key;
+      const items = (r.items || '').split('\n').join(' / ');
+      d.innerHTML = `<label class="pick"><input type="checkbox"><span><span class="cu">${esc(r.customer || '(顧客名なし)')}</span>${r.kind === 'サポート' ? ' <span class="tag supp">サポート</span>' : ''}<small>${esc(r.invoice || '(番号なし)')}　${esc(items)}${r.status ? '　[' + esc(r.status) + ']' : ''}</small></span></label>`;
+      const cb = d.querySelector('input');
+      cb.checked = selected.some(s => s.key === r.key);
+      cb.addEventListener('change', () => toggle(r, cb.checked, cb));
+      return d;
+    };
+    let last = null, pastBox = null, nodateHead = false;
+    data.records.forEach(r => {
+      if (r.bucket === 'past') {
+        if (!pastBox) {
+          pastBox = document.createElement('details'); pastBox.className = 'past'; pastBox.open = !!kw;
+          pastBox.innerHTML = '<summary></summary>'; $('list').appendChild(pastBox);
+        }
+        pastBox.appendChild(mkRec(r)); return;
+      }
+      const key = r.bucket === 'future' ? r.date : 'nodate';
+      if (key !== last) {
+        last = key; const dh = document.createElement('div'); dh.className = 'dh';
+        if (r.bucket === 'future') { const dt = new Date(r.date + 'T00:00:00'); dh.textContent = `${dt.getMonth() + 1}/${dt.getDate()}(${wd[dt.getDay()]})着${rel(r.date) ? ' ・' + rel(r.date) : ''}`; }
+        else dh.textContent = '着日が未入力';
+        $('list').appendChild(dh);
+      }
+      $('list').appendChild(mkRec(r));
+    });
+    if (pastBox) pastBox.querySelector('summary').textContent = `着日が今日以前のもの(${pastBox.querySelectorAll('.rec').length}件・出荷済みのはず)`;
+  } catch (e) { $('list').innerHTML = `<span class="ng">${esc(e.message)}</span>`; }
+}
+
+$('sagawaPush').onclick = () => { if (!allCards().length) { $('sg').textContent = '先に案件を選んでください'; return; } lookupTracking(null, 'pushed'); };
+$('sagawaCsv').onclick = () => { if (!allCards().length) { $('sg').textContent = '先に案件を選んでください'; return; } $('csvFile').value = ''; $('csvFile').click(); };
+$('csvFile').onchange = () => { const f = $('csvFile').files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => lookupTracking(String(rd.result).split(',')[1] || ''); rd.readAsDataURL(f); };
+
+async function lookupTracking(csv, mode) {
+  const cards = allCards();
+  if (!cards.length) { $('sg').textContent = '先に案件を選んでください'; return; }
+  const g = (c, k) => c.querySelector('[data-k="' + k + '"]').value;
+  $('sagawaCsv').disabled = true; $('sagawaPush').disabled = true; $('sg').textContent = csv ? 'CSVを読み取り中…' : '佐川から受け取ったデータを照合中…'; $('sg').className = '';
+  try {
+    const res = await fetch('/api/sagawa', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' },
+      body: JSON.stringify({ csv_b64: csv, mode: csv ? 'csv' : (mode || 'pushed'), items: cards.map(c => ({ customer: g(c, 'customer'), recipient: c.dataset.recipient || '', address: g(c, 'address'), invoice: c.dataset.invoice })) }) });
+    const data = await readJson(res);
+    if (!res.ok) throw new Error(data.error);
+    let hit = 0;
+    cards.forEach((c, i) => {
+      const r = data.results[i], note = c.querySelector('.sgnote');
+      if (r.numbers.length) { c.querySelector('[data-k="tracking"]').value = r.numbers.join('、'); hit++; }
+      note.textContent = r.numbers.length ? '佐川で一致: ' + r.matched.join(' / ') : (r.unissued ? '佐川に伝票はありますが、送り状番号がまだ付いていません(佐川で発行・印刷してから、もう一度取得してください)。' : '佐川の一覧に一致する荷物が見つかりませんでした(手で貼り付けてください)。' + (r.debug ? ' [' + r.debug + ']' : ''));
+    });
+    refresh();
+    $('sg').textContent = `佐川の${csv ? 'CSV' : '画面'}${data.count}件から、${hit}/${cards.length}件の送り状番号を入れました。一致した内容は各案件の下で確認してください。`;
+    const unissued = data.results.filter(r => r.unissued).length;
+    if (unissued) { $('sg').textContent += ` ⚠ うち${unissued}件は、佐川にデータはありますが送り状番号がまだ空です。佐川の画面で送り状を発行(印刷)してから、もう一度取得してください。`; }
+    const miss = data.results.find(r => !r.numbers.length && !r.unissued && r.debug);
+    if (miss) { $('sg').textContent += ' 〔一致しなかった理由の確認用〕 ' + miss.debug; }
+  } catch (e) { $('sg').textContent = e.message; $('sg').className = 'ng'; }
+  finally { $('sagawaCsv').disabled = false; $('sagawaPush').disabled = false; }
+}
+
+$('search').onclick = search;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+
+const sgCases = () => allCards().map(el => { const g = k => (el._sg[k] || el.querySelector('[data-k="' + k + '"]')).value;
+  return { invoice: el.dataset.invoice, customer: g('customer'), recipient: el.dataset.recipient || '', dept: g('dept'), address: g('address'), zip: g('zip'), tel: g('tel'),
+    items: g('items'), skip: !el._sg.inc.checked, kind: g('kind'), ship_date: g('shipdate'), deliver_date: g('deliverdate'), count: g('slips'), service: g('svc') }; });
+let resolveTimer = null;
+function scheduleResolve() { clearTimeout(resolveTimer); resolveTimer = setTimeout(async () => {
+  const cards = allCards(); if (!cards.length) return;
+  try {
+    const d = await readJson(await fetch('/api/sagawa_resolve', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' }, body: JSON.stringify({ cases: sgCases() }) }));
+    (d.results || []).forEach((r, i) => { const el = cards[i]; if (!el || !el._sgNote) return;
+      el._sgNote.svc.textContent = el._sg.svc.value === 'auto' ? '→ ' + r.service : ''; el._sgNote.svc.style.color = r.air ? '#b54708' : '#6b7280';
+      el._sgNote.kind.textContent = el._sg.kind.value === '' ? '→ ' + r.product : ''; });
+  } catch (e) { /* 表示だけなので無視 */ }
+}, 200); }
+$('sagawaMake').onclick = async () => {
+  const cards = allCards();
+  if (!cards.length) { $('sg').textContent = '先に案件を選んでください'; return; }
+  const cases = sgCases();
+  $('sg').textContent = 'CSVを作っています…';
+  try {
+    const res = await fetch('/api/sagawa_csv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' }, body: JSON.stringify({ cases }) });
+    const d = await readJson(res); if (!res.ok) throw new Error(d.error);
+    const bin = Uint8Array.from(atob(d.csv_b64), c => c.charCodeAt(0));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bin], { type: 'text/csv' })); a.download = d.filename; a.click();
+    $('sg').textContent = `${d.rows}行のCSVを保存しました(${d.filename})。佐川の送り状発行の「取込」で選んでください。\n` + d.summary.join('\n') + (d.warnings.length ? '\n⚠ ' + d.warnings.join('\n⚠ ') : '');
+    $('sg').style.whiteSpace = 'pre-wrap'; $('sg').style.color = d.warnings.length ? '#b54708' : '#067647';
+  } catch (e) { $('sg').textContent = e.message; $('sg').style.color = '#b42318'; }
+};
+$('copy').onclick = async () => {
+  const text = [...$('msgs').querySelectorAll('.grp')].map(e => e.querySelector('textarea').value).join('\n\n');
+  try { await navigator.clipboard.writeText(text); status('コピーしました', true); }
+  catch (e) { const t = $('msgs').querySelector('textarea'); if (t) { t.select(); document.execCommand('copy'); } status('コピーしました', true); }
+};
+
+$('send').onclick = async () => {
+  const cards = allCards();
+  if (!cards.length) { status('先に左の一覧から案件を選んでください', false); return; }
+  const files = selectedFiles();
+  const gs = groups();
+  const texts = new Map([...$('msgs').querySelectorAll('.grp')].map(e => [e.dataset.rep, e.querySelector('textarea').value]));
+  if (!files.length && !confirm('納品書PDFが選ばれていません。文面だけ送りますか?')) return;
+  const missing = cards.filter(c => !c.querySelector('[data-k="tracking"]').value.trim()).length;
+  if (missing && !confirm(`送り状番号が未入力の案件が${missing}件あります。このまま送信しますか?`)) return;
+  const plan = gs.map(g => ({ rep: g.rep, message: texts.get(g.rep) || '', files: files.filter(f => g.list.some(s => s.key === f.owner)) }));
+  const unowned = files.filter(f => !plan.some(p => p.files.includes(f)));
+  if (unowned.length && plan.length) plan[0].files.push(...unowned);
+  const summary = plan.map(p => `■ 担当: ${p.rep}${routeLabel(p.rep)}\n${p.message}${p.files.length ? '\n【添付】' + p.files.map(f => f.name).join('、') : ''}`).join('\n\n');
+  if (!confirm(`チャットワークに${plan.length}通送信します。よろしいですか?\n\n` + summary)) return;
+  $('send').disabled = true; status('送信中…', true);
+  let done = 0;
+  try {
+    for (const p of plan) {
+      const res = await fetch('/api/chatwork', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' },
+        body: JSON.stringify({ rep: p.rep, message: p.message, files: p.files.map(({ owner, ...f }) => f) }),
+      });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(`「${p.rep}」の分で失敗しました: ${data.error}`);
+      done++;
+    }
+    status(`チャットワークに${done}通送信しました(担当営業ごと)`, true);
+  } catch (e) { status((done ? `${done}通は送信済みです。\n` : '') + e.message, false); }
+  finally { $('send').disabled = false; }
+};
+
+search();
+
+// ---- 送信先の設定(営業ごとのルーム) ----
+const cwSt = { rooms: [], loaded: false };
+function cwSay(t) { $('cwMsg').textContent = t; }
+function cwOpts(cur) {
+  const list = cwSt.rooms.slice(); if (cur && !list.some(r => r.room_id === cur)) list.unshift({ room_id: cur, name: '(ルームID ' + cur + ')' });
+  return '<option value="">選んでください</option>' + list.map(r => `<option value="${r.room_id}"${r.room_id === cur ? ' selected' : ''}>${String(r.name).replace(/</g, '&lt;')}</option>`).join('');
+}
+function cwRow(name, id) {
+  const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:6px;margin:4px 0;flex-wrap:wrap';
+  d.innerHTML = '<input class="cwn" list="cwReps" placeholder="営業の名前(例: 山田)" size="14"><select class="cwr"></select>';
+  d.querySelector('.cwn').value = name || ''; d.querySelector('.cwr').innerHTML = cwOpts(id || ''); return d;
+}
+async function cwLoad() {
+  try {
+    const st = await readJson(await fetch('/api/cw_settings'));
+    $('cwTokSt').textContent = st.token_ok ? '(入っています)' : '(まだ入っていません)'; if (!st.token_ok) { cwSay('⚠ チャットワークのAPIトークンが、まだ入っていません'); }
+    const rr = await readJson(await fetch('/api/cw_rooms'));
+    cwSt.rooms = rr.rooms || []; if (rr.error) cwSay('⚠ ' + rr.error);
+    const box = $('cwRows'); box.textContent = '';
+    const ent = Object.entries(st.rooms || {}); while (ent.length < 2) ent.push(['', '']);
+    ent.forEach(([n, id]) => box.appendChild(cwRow(n, id)));
+    $('cwDef').innerHTML = cwOpts(st.default && st.default !== '000000000' ? st.default : '');
+    $('cwReps').innerHTML = [...new Set(selected.map(s => (s.data.sales || '').trim()).filter(Boolean))].map(n => `<option value="${n}">`).join('');
+    cwSt.loaded = true;
+  } catch (e) { cwSay('⚠ 読み込めませんでした'); }
+}
+$('cwBox').addEventListener('toggle', () => { if ($('cwBox').open) cwLoad(); });
+$('cwSave').onclick = async () => {
+  const rooms = {}; document.querySelectorAll('#cwRows > div').forEach(d => { const n = d.querySelector('.cwn').value.trim(), r = d.querySelector('.cwr').value; if (n || r) rooms[n || ' '] = r; });
+  const bad = Object.entries(rooms).find(([n, r]) => !n.trim() || !r);
+  if (bad) { cwSay('⚠ 名前とルームを両方選んでください'); return; }
+  try {
+    const res = await fetch('/api/cw_settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' }, body: JSON.stringify({ rooms, default: $('cwDef').value, token: $('cwTok').value }) });
+    const d = await readJson(res); if (!res.ok) throw new Error(d.error);
+    $('cwTok').value = ''; Object.keys(routes).forEach(k => delete routes[k]); refresh(); cwSay('保存しました'); cwLoad();
+  } catch (e) { cwSay('⚠ ' + e.message); }
+};
+
+// ---- 自社ECの伝票作成: 注文を保存しておき、「更新」で新しい注文を足す → 選んだ注文を佐川の取込CSVに ----
+let ecRows = [];
+const ecToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const ecEsc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const ecJson = { 'Content-Type': 'application/json', 'X-Requested-With': 'shukka' };
+const ecShown = r => (!$('ecHideMade').checked || !r.made) &&
+  ($('ecFilter').value === '' ? true : $('ecFilter').value === '__open' ? !/完了|キャンセル|取消|返品/.test(r.status) : r.status === $('ecFilter').value) &&
+  (!$('ecSearch').value.trim() || (r.no + ' ' + r.recipient + ' ' + r.address + ' ' + r.items).replace(/\s+/g, '').includes($('ecSearch').value.replace(/\s+/g, '')));
+function ecCount() { const n = ecRows.filter(r => r.include).length; $('ecCount').textContent = `選んだ注文: ${n}件 / 表示中 ${ecRows.filter(ecShown).length}件 / 全${ecRows.length}件`; $('ecMake').disabled = !n; }
+// ---- 保存(画面で決めたことは、すぐに ec_state.json へ。次に開いたときも、そのまま) ----
+let ecSaveTimer = null, ecSaving = Promise.resolve();
+function ecSave() { clearTimeout(ecSaveTimer); ecSaveTimer = setTimeout(ecSaveNow, 700); }
+function ecSaveNow() {
+  clearTimeout(ecSaveTimer);
+  ecSaving = ecSaving.then(() => fetch('/api/ec_state', { method: 'POST', headers: ecJson, body: JSON.stringify({ rows: ecRows }) }).catch(() => {}));
+  return ecSaving;
+}
+function ecFilterOptions() {
+  const cur = $('ecFilter').value; const sts = {}; ecRows.forEach(r => { sts[r.status] = (sts[r.status] || 0) + 1; });
+  $('ecFilter').innerHTML = '<option value="__open">未完了(完了・キャンセル以外)</option><option value="">すべて</option>' + Object.keys(sts).map(x => `<option value="${ecEsc(x)}">${ecEsc(x)} (${sts[x]})</option>`).join('');
+  $('ecFilter').value = [...$('ecFilter').options].some(o => o.value === cur) ? cur : '__open';
+}
+let ecHintTimer = null;
+function ecHint() { clearTimeout(ecHintTimer); ecHintTimer = setTimeout(async () => {
+  const trs = [...$('ecTable').querySelectorAll('tr')].filter(tr => tr._r); if (!trs.length) return;
+  try {
+    const cases = trs.map(tr => { const r = tr._r; return { address: r.address, items: r.items, kind: r.kind || '', ship_date: r.ship_date || ecToday(), deliver_date: r.deliver_date || '', service: r.service || 'auto', next_day: true }; });
+    const d = await readJson(await fetch('/api/sagawa_resolve', { method: 'POST', headers: ecJson, body: JSON.stringify({ cases }) }));
+    (d.results || []).forEach((x, i) => { const n = trs[i] && trs[i].querySelector('.ecNote'); if (!n) return; n.textContent = '→ ' + x.service; n.style.color = x.air ? '#b54708' : '#6b7280'; });
+  } catch (e) { /* 表示だけなので無視 */ }
+}, 200); }
+function ecRender() {
+  const box = $('ecTable'); box.textContent = '';
+  $('ecTools').hidden = !ecRows.length;
+  if (!ecRows.length) { $('ecActions').hidden = true; return; }
+  const t = document.createElement('table'); t.className = 'sgt';
+  t.innerHTML = '<tr><th></th><th>番号</th><th>進行</th><th>宛名</th><th>住所</th><th>荷物</th><th>便</th><th>個口</th><th>出荷日</th><th>着日</th></tr>';
+  ecRows.forEach(r => {
+    if (!ecShown(r)) return;
+    r.warnings = r.warnings || []; r.edited = r.edited || {};
+    const tr = document.createElement('tr');
+    const badge = (r.is_new ? ' <span style="background:#fef3c7;color:#92400e;border-radius:4px;padding:0 4px;font-size:11px">新</span>' : '') + (r.made ? ` <span style="color:#067647;font-size:11px">作成済 ${ecEsc(r.made)}</span>` : '');
+    tr.innerHTML = `<td><input type="checkbox" ${r.include ? 'checked' : ''}></td><td>${ecEsc(r.no)}${badge}</td><td>${ecEsc(r.status)}</td>
+      <td><input data-f="recipient" value="${ecEsc(r.recipient)}" size="22"></td>
+      <td><input data-f="address" value="${ecEsc(r.address)}" size="40">${r.warnings.length ? '<div class="sub" style="color:#b54708;margin:2px 0 0">⚠ ' + r.warnings.map(ecEsc).join('<br>⚠ ') + '</div>' : ''}</td>
+      <td><select data-f="kind"><option value="">自動</option><option value="n">ノートPC</option><option value="m">スマホ・タブレット</option></select></td>
+      <td><select data-f="service"><option value="">自動(住所で決める)</option><option value="normal">飛脚宅配便</option><option value="air">飛脚航空便</option></select><div class="sub ecNote" style="margin:2px 0 0"></div></td>
+      <td><input data-f="count" type="number" min="1" max="99" value="${r.count || 1}" style="width:50px"></td>
+      <td><input data-f="ship_date" type="date" value="${ecEsc(r.ship_date || '')}" title="出荷する日" style="width:auto"></td>
+      <td><input data-f="deliver_date" type="date" value="${ecEsc(r.deliver_date || '')}" title="空なら、翌日に届く前提で、便を決めます" style="width:auto"></td>`;
+    tr._r = r;
+    tr.querySelector('input[type=checkbox]').onchange = e => { r.include = e.target.checked; ecCount(); ecSave(); };
+    tr.querySelectorAll('[data-f]').forEach(el => {
+      if (el.dataset.f === 'kind') el.value = r.kind || ''; if (el.dataset.f === 'service') el.value = r.service || '';
+      el.oninput = el.onchange = () => {
+        r[el.dataset.f] = el.dataset.f === 'count' ? (parseInt(el.value, 10) || 1) : el.value;
+        if (el.dataset.f === 'recipient' || el.dataset.f === 'address') r.edited[el.dataset.f] = true;   // 自分で直した所は、更新しても、そのまま残す
+        if (/address|service|ship_date|deliver_date|kind/.test(el.dataset.f)) ecHint();
+        ecSave();
+      };
+    });
+    t.appendChild(tr);
+  });
+  if (t.rows.length < 2) { box.textContent = '条件に合う注文がありません(「進行で絞る」「伝票作成済みを隠す」を、確認してください)'; box.className = 'sub'; } else { box.className = ''; box.appendChild(t); }
+  $('ecActions').hidden = false; ecCount(); ecHint();
+}
+$('ecFilter').onchange = $('ecSearch').oninput = $('ecHideMade').onchange = ecRender;
+$('ecSelShown').onclick = () => { ecRows.forEach(r => { if (ecShown(r)) r.include = true; }); ecRender(); ecSave(); };
+$('ecSelNone').onclick = () => { ecRows.forEach(r => { r.include = false; }); ecRender(); ecSave(); };
+// ---- 前に保存した状態を、開いたときに戻す ----
+async function ecLoadState() {
+  try {
+    const d = await readJson(await fetch('/api/ec_state'));
+    ecRows = d.rows || [];
+    $('ecUpdated').textContent = d.updated_at ? `最終更新: ${d.updated_at}(${ecRows.length}件)` : '';
+    ecFilterOptions(); ecRender();
+    if (!ecRows.length) $('ecMsg').textContent = '「ECを更新する」を押すと、ECの注文を取り込みます。';
+  } catch (e) { /* 保存がまだ無いだけ */ }
+}
+// ---- 更新: ECのCSVを読み込んで、新しい注文を足す(決めたことは、残す) ----
+$('ecPick').onclick = () => { $('ecFile').value = ''; $('ecFile').click(); };
+async function ecUpdateB64(b64, from) {
+  $('ecMsg').textContent = '更新しています…'; $('ecMsg').style.color = ''; $('ecResult').textContent = '';
+  try {
+    await ecSaveNow();
+    const res = await fetch('/api/ec_update', { method: 'POST', headers: ecJson, body: JSON.stringify({ csv_b64: b64 }) });
+    const d = await readJson(res); if (!res.ok) throw new Error(d.error);
+    ecRows = d.rows; ecFilterOptions(); $('ecSearch').value = ''; ecRender();
+    $('ecUpdated').textContent = `最終更新: ${d.updated_at}(${ecRows.length}件)`;
+    const newOnes = ecRows.filter(r => r.is_new && !/完了|キャンセル|取消|返品/.test(r.status)).length;
+    $('ecMsg').textContent = `${from ? from + ': ' : ''}更新しました。新しい注文 ${d.added}件(うち未完了 ${newOnes}件)、内容が変わった注文 ${d.changed}件。新しい注文には「新」が付いています。`;
+    $('ecMsg').style.color = '#067647';
+  } catch (e) { $('ecMsg').textContent = '⚠ ' + e.message; $('ecMsg').style.color = '#b42318'; }
+}
+$('ecFile').onchange = async () => {
+  const f = $('ecFile').files[0]; if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+  ecUpdateB64(btoa(bin), f.name);
+};
+// ---- ECの注文CSVを、自動で取り込む(拡張機能が、ECの画面で「CSVダウンロード」を押す) ----
+function ecProgress(d) {
+  if (d.error && !d.status) { $('ecMsg').textContent = '⚠ ' + d.error; $('ecMsg').style.color = '#b42318'; $('ecAuto').disabled = false; return; }
+  if (d.status === 'stage') { $('ecMsg').textContent = 'EC: ' + d.text; $('ecMsg').style.color = ''; }
+  if (d.status === 'failed') { $('ecMsg').textContent = '⚠ ' + (d.error || '取り込めませんでした'); $('ecMsg').style.color = '#b42318'; $('ecAuto').disabled = false; }
+  if (d.status === 'csv') ecFetchCsv(d.since);
+}
+async function ecFetchCsv(since) {
+  try {
+    const d = await readJson(await fetch('/api/ec_csv?since=' + encodeURIComponent(since)));
+    if (!d.found) throw new Error('ダウンロードしたCSVが見つかりませんでした');
+    await ecUpdateB64(d.csv_b64, d.name);
+  } catch (e) { $('ecMsg').textContent = '⚠ ' + e.message; $('ecMsg').style.color = '#b42318'; }
+  $('ecAuto').disabled = false;
+}
+$('ecAuto').onclick = async () => {
+  extReady = false; window.postMessage({ shukka: 'ping' }, '*');
+  await new Promise(r => setTimeout(r, 500));
+  if (!extReady) { $('ecMsg').textContent = '⚠ Chrome拡張機能が見つかりません。chrome://extensions で佐川の拡張機能を「更新」してください(v1.9)。'; $('ecMsg').style.color = '#b42318'; return; }
+  $('ecAuto').disabled = true; $('ecResult').textContent = ''; $('ecMsg').style.color = ''; $('ecMsg').textContent = 'ECの注文一覧を開いて、CSVをダウンロードします…(開いたタブは自動で閉じます)';
+  window.postMessage({ shukka: 'ec' }, '*');
+};
+// ---- 選んだ注文を、佐川の取込CSVにする。作った注文には「作成済み」を付ける ----
+$('ecMake').onclick = async () => {
+  const picked = ecRows.filter(r => r.include);
+  if (!picked.length) { $('ecResult').textContent = 'チェックの入った注文がありません'; return; }
+  const cases = picked.map(r => ({ invoice: 'EC' + r.no, customer: r.company, recipient: r.recipient, dept: '', contact: '', address: r.address, zip: r.zip, tel: r.tel,
+    items: r.items, kind: r.kind || '', ship_date: r.ship_date || ecToday(), deliver_date: r.deliver_date || '', count: r.count || 1, service: r.service || 'auto', next_day: true,
+    merge_key: (r.recipient || '').replace(/\s+/g, ''), no_deliver_warn: true }));
+  $('ecResult').textContent = 'CSVを作っています…'; $('ecResult').style.color = '';
+  try {
+    const res = await fetch('/api/sagawa_csv', { method: 'POST', headers: ecJson, body: JSON.stringify({ cases }) });
+    const d = await readJson(res); if (!res.ok) throw new Error(d.error);
+    const bin = Uint8Array.from(atob(d.csv_b64), c => c.charCodeAt(0));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bin], { type: 'text/csv' })); a.download = d.filename.replace('佐川取込_', '佐川取込_EC_'); a.click();
+    const now = new Date(), stamp = String(now.getMonth() + 1).padStart(2, '0') + '/' + String(now.getDate()).padStart(2, '0');
+    picked.forEach(r => { r.made = stamp; r.include = false; });
+    ecSaveNow(); ecRender();
+    $('ecResult').textContent = `${d.rows}行のCSVを保存しました(${a.download})。佐川の送り状発行の「取込」で選んでください。作った${picked.length}件には「作成済み」を付けました(「伝票作成済みを隠す」を外すと、また見られます)。\n` + d.summary.join('\n') + (d.warnings.length ? '\n⚠ ' + d.warnings.join('\n⚠ ') : '');
+    $('ecResult').style.color = d.warnings.length ? '#b54708' : '#067647';
+  } catch (e) { $('ecResult').textContent = e.message; $('ecResult').style.color = '#b42318'; }
+};
+ecLoadState();
+</script>
+</body>
+</html>

@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出荷連絡ジェネレーター</title>
+<style>
+  :root { --bd:#d0d5dd; --accent:#2563eb; --bg:#f6f7f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Yu Gothic","Meiryo",system-ui,sans-serif; background:var(--bg); color:#1f2937; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:14px 24px; font-weight:700; font-size:18px; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:20px; padding:20px 24px; max-width:1200px; margin:0 auto; }
+  @media (max-width:860px){ main{ grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:16px; }
+  h2 { font-size:14px; margin:0 0 10px; color:#475467; }
+  input, textarea, select { width:100%; padding:8px 10px; border:1px solid var(--bd); border-radius:6px; font:inherit; background:#fff; }
+  textarea { resize:vertical; }
+  label { display:block; font-size:12px; color:#667085; margin:10px 0 3px; }
+  button { padding:8px 14px; border:1px solid var(--bd); background:#fff; border-radius:6px; cursor:pointer; font:inherit; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #drop { border:2px dashed var(--bd); border-radius:10px; padding:18px 12px; text-align:center; font-size:13px; color:#475467; }
+  #drop.over { border-color:var(--accent); background:#eff4ff; }
+  details { margin-top:10px; font-size:13px; color:#475467; }
+  details ol { margin:6px 0 0; padding-left:20px; line-height:1.7; }
+  .list { margin-top:10px; max-height:520px; overflow:auto; }
+  .rec { padding:9px 10px; border:1px solid transparent; border-radius:6px; cursor:pointer; font-size:13px; }
+  .rec:hover { background:#f2f4f7; }
+  .rec.active { background:#eff4ff; border-color:#b2ccff; }
+  .rec small { color:#667085; display:block; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .hint { font-size:11px; color:#667085; margin-top:3px; min-height:14px; word-break:break-all; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  #status { margin-top:10px; font-size:13px; min-height:18px; }
+  .ok { color:#067647; } .ng { color:#b42318; }
+  #msg { font-family:ui-monospace,Consolas,monospace; font-size:13px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>出荷連絡ジェネレーター <span style="font-weight:400;font-size:12px;color:#667085">kintoneのCSVから文面と納品書を作ります(インストール不要)</span></header>
+<main>
+  <section>
+    <h2>① kintoneのCSVを読み込む</h2>
+    <div id="drop">
+      ここにCSVファイルをドロップ<br>または<br>
+      <button class="primary" id="pickfile" style="margin-top:6px">ファイルを選ぶ</button>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </div>
+    <details>
+      <summary>CSVの出し方(kintone側は何も変更しません)</summary>
+      <ol>
+        <li>kintoneで出荷アプリの一覧画面を開く</li>
+        <li>右上の「…」メニューから「ファイルに書き出す」を選ぶ</li>
+        <li>保存したCSVを、上の枠にドロップする</li>
+      </ol>
+    </details>
+    <label style="margin-top:14px">顧客名で絞り込み</label>
+    <input id="q" placeholder="例: テスト">
+    <div class="list" id="list">CSVを読み込むと、ここに一覧が出ます。</div>
+  </section>
+
+  <section>
+    <details id="mapbox" hidden style="margin:0 0 12px">
+      <summary>列の対応(自動で合っていれば触らなくてOK)</summary>
+      <div class="grid2">
+        <div><label>顧客名の列</label><select id="map_customer"></select><div class="hint" id="hint_customer"></div></div>
+        <div><label>納品内訳の列(付属品もここから)</label><select id="map_items"></select><div class="hint" id="hint_items"></div></div>
+        <div><label>台数の列</label><select id="map_quantity"></select><div class="hint" id="hint_quantity"></div></div>
+        <div><label>住所の列</label><select id="map_address"></select><div class="hint" id="hint_address"></div></div>
+      </div>
+    </details>
+
+    <h2>② 内容を確認・修正</h2>
+    <div class="grid2">
+      <div><label>納品先の顧客名</label><input id="customer"></div>
+      <div><label>納品日(カレンダーで選択)</label><input id="date" type="date"></div>
+      <div><label>配送業者</label>
+        <select id="carrier"><option value="佐川急便" selected>佐川急便</option><option value="ヤマト運輸">ヤマト運輸</option></select></div>
+      <div><label>送り状番号(貼り付け)</label><input id="tracking" placeholder="送り状番号をコピペ"></div>
+    </div>
+    <label>納品内訳(筐体名 台数)</label><textarea id="items" rows="3"></textarea>
+    <div class="grid2">
+      <div><label>付属品</label><textarea id="accessories" rows="2"></textarea></div>
+      <div><label>住所</label><textarea id="address" rows="2"></textarea></div>
+    </div>
+
+    <h2 style="margin-top:18px">③ 営業に送る文面</h2>
+    <textarea id="msg" rows="9"></textarea>
+    <div class="actions">
+      <button class="primary" id="copy">文面をコピー</button>
+      <button id="note">納品書を出力(PDF保存)</button>
+    </div>
+    <div id="status"></div>
+
+    <details style="margin-top:18px">
+      <summary>納品書に載せる自社情報(一度入れると保存されます)</summary>
+      <div class="grid2">
+        <div><label>会社名</label><input id="co_name"></div>
+        <div><label>電話</label><input id="co_tel"></div>
+      </div>
+      <label>住所</label><input id="co_address">
+    </details>
+  </section>
+</main>
+
+<script>
+/*PURE-START*/
+// 列の自動判定: ①前回の選択 → ②名前が完全一致 → ③名前にキーワードを含む
+const CANDIDATES = {
+  customer: ['顧客名', 'customer_name'],
+  items: ['納品内訳', 'influence_item_name'],
+  quantity: ['台数', '数量', 'quantity'],
+  address: ['住所', 'delivery_address', '納品先住所'],
+};
+const KEYWORDS = {
+  customer: ['顧客', '得意先', '取引先', '納品先', '会社名', 'customer'],
+  items: ['内訳', '商品', '品名', '機種', '内容', 'item'],
+  quantity: ['台数', '数量', '個数', 'quantity'],
+  address: ['住所', '届け先', '届先', '送付先', '配送先', 'address'],
+};
+const LABELS = { customer: '顧客名', items: '納品内訳', quantity: '台数', address: '住所' };
+function guessColumns(headers, saved) {
+  const result = {}, used = new Set();
+  for (const k of ['address', 'quantity', 'items', 'customer']) {   // 「納品先住所」を顧客名と取り違えないよう住所を先に決める
+    let h = (saved && saved[k] && headers.includes(saved[k]) && !used.has(saved[k])) ? saved[k] : '';
+    if (!h) h = CANDIDATES[k].find(c => headers.includes(c) && !used.has(c)) || '';
+    if (!h) h = headers.find(x => !used.has(x) && KEYWORDS[k].some(w => x.toLowerCase().includes(w))) || '';
+    result[k] = h;
+    if (h) used.add(h);
+  }
+  return result;
+}
+
+// CSV(引用符内の改行・カンマ・"" に対応)
+function parseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); cur = ''; rows.push(row); row = [];
+    } else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.length > 1 || (r[0] || '') !== '');
+}
+
+// UTF-8 → だめなら Shift_JIS(kintoneの書き出しはどちらも選べる)
+function decodeBuf(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, ''); }
+  catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+}
+
+// 納品内訳から 筐体名(「付属品」を含まない最初の行)と 付属品 を取り出す
+function parseItems(text) {
+  const lines = String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const name = lines.find(l => !l.includes('付属品')) || '';
+  const found = [];
+  for (const ln of lines) {
+    const m = /[【\[]?付属品[】\]]?\s*[:：]?\s*(.*)/.exec(ln);
+    if (!m) continue;
+    let val = m[1].trim();
+    const w = /^[【\[](.*)[】\]]$/.exec(val);
+    if (w) val = w[1].trim();
+    if (val && val !== '付属品') found.push(val);   // 中身が未記入のひな形は無視
+  }
+  return { name, accessories: found.join('、') };
+}
+
+function fmtQty(q) {
+  q = String(q == null ? '' : q).trim();
+  const f = Number(q);
+  if (q !== '' && isFinite(f)) return Number.isInteger(f) ? String(f) : q;
+  return q;
+}
+
+const md = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${+m[2]}/${+m[3]}` : (iso || ''); };
+const full = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[1]}年${+m[2]}月${+m[3]}日` : (iso || ''); };
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/*PURE-END*/
+
+const $ = (id) => document.getElementById(id);
+const KEYS = ['customer', 'date', 'carrier', 'tracking', 'items', 'accessories', 'address'];
+const MAPKEYS = ['customer', 'items', 'quantity', 'address'];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できなくても動作はする */ } },
+};
+let raw = { headers: [], rows: [] };
+let records = [];
+
+const status = (t, ok) => { $('status').textContent = t; $('status').className = ok ? 'ok' : 'ng'; };
+
+function buildMessage() {
+  return [
+    `納品先の顧客名:${$('customer').value}`,
+    `納品内訳:${$('items').value}`,
+    `納品日時:${md($('date').value)}`,
+    `送り状番号:${$('tracking').value.trim()}`,
+    `配送業者:${$('carrier').value}`,
+    `付属品:${$('accessories').value}`,
+    `住所:${$('address').value}`,
+    '-'.repeat(72),
+  ].join('\n');
+}
+const refresh = () => { $('msg').value = buildMessage(); };
+KEYS.forEach(k => $(k).addEventListener('input', refresh));
+
+// 納品日の初期値は今日
+(() => {
+  const t = new Date(), p = (n) => String(n).padStart(2, '0');
+  $('date').value = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+})();
+
+// 自社情報(納品書用)
+const company = store.get('ship.company', {});
+$('co_name').value = company.name || ''; $('co_tel').value = company.tel || ''; $('co_address').value = company.address || '';
+['co_name', 'co_tel', 'co_address'].forEach(id => $(id).addEventListener('input', () => {
+  store.set('ship.company', { name: $('co_name').value, tel: $('co_tel').value, address: $('co_address').value });
+}));
+
+// ---- CSV読み込み ----
+function loadCsvText(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) { $('list').innerHTML = '<span class="ng">データが読み取れませんでした(1行目は項目名、2行目以降がレコードのCSVを選んでください)</span>'; return; }
+  raw = { headers: rows[0].map(h => h.trim()), rows: rows.slice(1) };
+  $('q').value = '';   // 前回の絞り込み語を消す
+  const guess = guessColumns(raw.headers, store.get('ship.map', {}));
+  MAPKEYS.forEach(k => {
+    const sel = $('map_' + k);
+    sel.innerHTML = '<option value="">(選んでください)</option>' + raw.headers.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
+    sel.value = guess[k];
+  });
+  $('mapbox').hidden = false;
+  $('mapbox').open = true;   // どの列を読んだか確認できるよう、常に開いておく
+  rebuild();
+  const miss = MAPKEYS.filter(k => !$('map_' + k).value).map(k => LABELS[k]);
+  if (miss.length) status(`${miss.join('・')}の列が見つかりません。上の「列の対応」で選んでください。`, false);
+  else status(`${raw.rows.length}件を読み込みました。「列の対応」の例が合っているか確認してください。`, true);
+}
+
+function rebuild() {
+  const idx = {};
+  MAPKEYS.forEach(k => { idx[k] = raw.headers.indexOf($('map_' + k).value); });
+  store.set('ship.map', Object.fromEntries(MAPKEYS.map(k => [k, $('map_' + k).value])));
+  MAPKEYS.forEach(k => {   // 選んだ列の中身の例を表示
+    let ex = '(列を選んでください)';
+    if (idx[k] >= 0) {
+      const row = raw.rows.find(r => (r[idx[k]] || '').trim());
+      ex = row ? '例: ' + row[idx[k]].replace(/\s+/g, ' ').trim().slice(0, 28) : '(この列は空です)';
+    }
+    $('hint_' + k).textContent = ex;
+  });
+  const cell = (r, k) => (idx[k] >= 0 ? (r[idx[k]] || '') : '');
+  records = raw.rows.map(r => {
+    const { name, accessories } = parseItems(cell(r, 'items'));
+    const qty = fmtQty(cell(r, 'quantity'));
+    return { customer: cell(r, 'customer'), items: qty ? `${name} ${qty}台` : name, accessories, address: cell(r, 'address') };
+  }).reverse();   // 新しいものを上に
+  renderList();
+}
+MAPKEYS.forEach(k => $('map_' + k).addEventListener('change', rebuild));
+
+function renderList() {
+  const kw = $('q').value.trim();
+  const shown = records.filter(r => !kw || r.customer.includes(kw)).slice(0, 100);
+  $('list').innerHTML = shown.length ? '' : '該当なし';
+  shown.forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'rec';
+    d.innerHTML = `${esc(r.customer || '(顧客名なし)')}<small>${esc(r.items || '')}</small>`;
+    d.onclick = () => { document.querySelectorAll('.rec').forEach(e => e.classList.remove('active')); d.classList.add('active'); pick(r); };
+    $('list').appendChild(d);
+  });
+}
+$('q').addEventListener('input', renderList);
+
+function pick(r) {
+  // 納品日・配送業者は選択中の値を維持、送り状番号はレコードごとに空にする
+  ['customer', 'items', 'accessories', 'address'].forEach(k => { $(k).value = r[k] || ''; });
+  $('tracking').value = '';
+  refresh(); status('', true); $('tracking').focus();
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => loadCsvText(decodeBuf(fr.result));
+  fr.onerror = () => status('ファイルを読み込めませんでした', false);
+  fr.readAsArrayBuffer(file);
+}
+$('pickfile').onclick = () => $('file').click();
+$('file').addEventListener('change', e => handleFile(e.target.files[0]));
+['dragenter', 'dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+// 枠の外にドロップしてブラウザがファイルを開いてしまうのを防ぐ
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+// ---- 文面コピー ----
+$('copy').onclick = async () => {
+  if (!$('customer').value.trim()) { status('先に左のリストからレコードを選んでください', false); return; }
+  if (!$('tracking').value.trim() && !confirm('送り状番号が未入力です。このままコピーしますか?')) return;
+  try { await navigator.clipboard.writeText($('msg').value); status('コピーしました。チャットワークに貼り付けてください', true); }
+  catch (e) { $('msg').select(); document.execCommand('copy'); status('コピーしました。チャットワークに貼り付けてください', true); }
+};
+
+// ---- 納品書 ----
+$('note').onclick = () => {
+  if (!$('customer').value.trim()) { status('先に左のリストからレコードを選んでください', false); return; }
+  const rows = $('items').value.split('\n').filter(l => l.trim())
+    .map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l)}</td></tr>`).join('');
+  const iso = $('date').value;
+  const br = (s) => esc(s).replace(/\n/g, '<br>');
+  const co = { name: $('co_name').value, address: $('co_address').value, tel: $('co_tel').value };
+  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<title>納品書_${esc($('customer').value)}_${esc(iso)}</title>
+<style>
+@page { size:A4; margin:18mm; }
+body { font-family:"Yu Gothic","Meiryo",sans-serif; color:#222; font-size:12pt; }
+h1 { text-align:center; letter-spacing:.6em; font-size:22pt; margin:0 0 24px; }
+.meta { display:flex; justify-content:space-between; margin-bottom:24px; }
+.to { font-size:15pt; border-bottom:1px solid #222; padding:0 8px 4px; }
+.from { text-align:right; line-height:1.6; }
+table { width:100%; border-collapse:collapse; margin-top:12px; }
+th,td { border:1px solid #444; padding:8px 10px; } th { background:#eee; } .c { text-align:center; width:48px; }
+.sub { margin-top:20px; line-height:1.8; }
+.noprint { margin:12px 0; } @media print { .noprint { display:none; } }
+</style></head><body>
+<div class="noprint"><button onclick="window.print()">印刷 / PDFに保存</button></div>
+<h1>納 品 書</h1>
+<div class="meta">
+  <div><span class="to">${esc($('customer').value)} 御中</span><div style="margin-top:12px">納品日:${full(iso)}</div></div>
+  <div class="from">${esc(co.name)}<br>${esc(co.address)}<br>${esc(co.tel)}</div>
+</div>
+<p>下記のとおり納品いたします。</p>
+<table><tr><th>No.</th><th>納品内訳</th></tr>${rows}</table>
+<div class="sub">付属品:${br($('accessories').value)}<br>配送業者:${esc($('carrier').value)}<br>送り状番号:${esc($('tracking').value.trim())}<br>納品先住所:${br($('address').value)}</div>
+</body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { status('ポップアップがブロックされました。許可してください', false); return; }
+  w.document.write(html); w.document.close(); w.focus();
+  setTimeout(() => w.print(), 400);
+};
+</script>
+</body>
+</html>

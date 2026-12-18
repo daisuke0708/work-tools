@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>項目コード確認</title>
+<style>
+  body { margin:0; font-family:"Yu Gothic","Meiryo",system-ui,sans-serif; background:#f6f7f9; color:#1f2937; }
+  header { background:#fff; border-bottom:1px solid #d0d5dd; padding:14px 24px; font-weight:700; font-size:18px; }
+  main { max-width:960px; margin:0 auto; padding:20px 24px; }
+  .box { background:#fff; border:1px solid #d0d5dd; border-radius:10px; padding:16px; margin-bottom:16px; }
+  button { padding:8px 14px; border:1px solid #d0d5dd; background:#fff; border-radius:6px; cursor:pointer; font:inherit; margin:0 6px 6px 0; }
+  button.primary { background:#2563eb; border-color:#2563eb; color:#fff; }
+  textarea { width:100%; height:420px; font-family:ui-monospace,Consolas,monospace; font-size:12px; padding:10px; border:1px solid #d0d5dd; border-radius:6px; }
+  small { color:#667085; display:block; margin-top:6px; line-height:1.6; }
+  #status { font-size:13px; margin-top:6px; min-height:18px; }
+</style>
+</head>
+<body>
+<header>項目コード確認 <a href="/" style="font-weight:400;font-size:12px;margin-left:12px">← 出荷連絡に戻る</a></header>
+<main>
+  <div class="box">
+    <div id="buttons"></div>
+    <button class="primary" id="all">全部のアプリをまとめて表示</button>
+    <label style="font-size:13px"><input type="checkbox" id="vals"> 例の値も表示する(お客様名などの実データが含まれます)</label>
+    <small>下の枠の文字を「コピー」して、Claudeのチャットに貼り付けてください。値の表示はオフのままで、まず大丈夫です。</small>
+  </div>
+  <div class="box">
+    <button id="copy">コピー</button><span id="status"></span>
+    <textarea id="out" readonly placeholder="ボタンを押すと、ここに項目の一覧が出ます"></textarea>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let apps = [];
+
+async function load(app) {
+  const res = await fetch(`/api/fields?app=${app.id}&values=${$('vals').checked ? 1 : 0}`);
+  const data = await res.json();
+  if (!res.ok) return `■ ${app.name} (アプリ${app.id})\n  取得できませんでした: ${data.error}\n`;
+  const lines = [`■ ${app.name} (アプリ${app.id})`];
+  if (data.note) lines.push(`  ※ ${data.note}`);
+  lines.push('コード | 項目名 | 種類' + ($('vals').checked ? ' | 例' : ''));
+  data.fields.forEach(f => lines.push([f.code, f.label, f.type].concat($('vals').checked ? [f.sample] : []).join(' | ')));
+  return lines.join('\n') + '\n';
+}
+async function show(list) {
+  $('out').value = '読み込み中…'; $('status').textContent = '';
+  const parts = [];
+  for (const a of list) parts.push(await load(a));
+  $('out').value = parts.join('\n');
+}
+(async () => {
+  apps = (await (await fetch('/api/apps')).json()).apps;
+  apps.forEach(a => {
+    const b = document.createElement('button'); b.textContent = `${a.name}(${a.id})`;
+    b.onclick = () => show([a]); $('buttons').appendChild(b);
+  });
+})();
+$('all').onclick = () => show(apps);
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('out').value); }
+  catch (e) { $('out').select(); document.execCommand('copy'); }
+  $('status').textContent = 'コピーしました';
+};
+</script>
+</body>
+</html>

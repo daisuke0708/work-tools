@@ -1,0 +1,30 @@
+{
+  "kintone": {
+    "domain": "",
+    "app_id": 0,
+    "api_token": "",
+    "username": "",
+    "password": ""
+  },
+  "apps": {
+    "案件管理": 0,
+    "顧客管理": 0,
+    "出荷管理": 0,
+    "サポート管理": 0
+  },
+  "chatwork": {
+    "api_token": "",
+    "room_id": "",
+    "rooms": {
+      "★1人目の営業の名字★": "",
+      "★2人目の営業の名字★": ""
+    }
+  },
+  "port": 0,
+  "sagawa": {
+    "id": "",
+    "password": "",
+    "headless": false,
+    "days_back": 0
+  }
+}
