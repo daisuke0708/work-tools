@@ -159,3 +159,14 @@ kintoneの資格情報は、このフォルダの config.json にだけ置きま
 - `POST /api/parse_spec` … `{"text":"品名テキスト"}` → スペックのJSON。**POSTには `X-Requested-With: shukka` ヘッダが必要です**(他のサイトからの呼び出しを防ぐため)。
 - 解析の本体は `spec_parser.py`(`parse_spec(text)`)。出力の例は `spec_examples.json`。
 - 読めない項目は推測せず null にして、理由を `warnings` に入れます。`op` は `eq`(その値)/`gte`(以上)/`any`(不問・複数混在)。TBは1024GBで返します。
+
+## 引き継ぎ資料からの補足（2026-12-18）
+
+全体像は [docs/handover-2026-12-18.md](../docs/handover-2026-12-18.md) の項目1・2を参照。
+
+- 佐川連携は、サイトの自動操作を避けるため「人がログイン・検索した結果の表を拡張機能／CSVで渡す」方式にしている。`sagawa.py` と config の `sagawa.id` / `password` / `headless` は、それ以前の自動化の名残の可能性がある（用途は未確認）。
+- `spec_parser.py` は出荷前チェック側（[shukka-mae-check/common](../shukka-mae-check/common/)）にもコピーが同梱されており、ファイルサイズが異なるため版が分かれている。修正時は両方確認すること。
+- デスクトップ直下と「使ってたソフト」フォルダにある `shukka-tool.zip` は旧版の可能性が高く、最新はフォルダ版。
+- Chrome拡張の `sagawa-extension/README.txt` は v1.2 までの記述で、新しい版の説明はこのREADME側にある（分散している）。
+- Chromeで「複数ファイルのダウンロード」の許可を聞かれたら許可する。ダウンロード先確認がオンだとECのCSV保存で止まる（v1.9の注意と同様）。
+- どの版まで実機検証済みかの記録は残っていない（未確認）。
