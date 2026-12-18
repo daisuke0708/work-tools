@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>第二工場 - PC在庫・EC管理・不足品管理ダッシュボード</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #f4f6f9; margin: 0; color: #333; display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 260px; background: #2c3e50; color: white; display: flex; flex-direction: column; flex-shrink: 0; box-shadow: 2px 0 5px rgba(0,0,0,0.1); }
+        .sidebar-header { padding: 20px; font-size: 16px; font-weight: bold; border-bottom: 1px solid #34495e; background: #1a252f; text-align: center; }
+        .tab-buttons { display: flex; flex-direction: column; padding: 15px 10px; gap: 8px; }
+        .tab-btn { padding: 12px 15px; background: transparent; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; color: #bdc3c7; text-align: left; font-size: 14px; transition: all 0.2s; }
+        .tab-btn:hover { background: #34495e; color: white; }
+        .tab-btn.active { background: #d35400; color: white; }
+        .main-content { flex-grow: 1; padding: 30px; overflow-y: auto; background: #f4f6f9; }
+        .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #d35400; padding-bottom: 10px; margin-bottom: 20px; }
+        h1 { color: #d35400; margin: 0; font-size: 22px; }
+        .btn-refresh { background: #e67e22; color: white; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 5px; }
+        .btn-refresh:hover { background: #d35400; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #e67e22; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 11px; font-weight: bold; margin-bottom: 4px; color: #555; }
+        .form-group input, .form-group select { padding: 7px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
+        .btn-submit { background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .btn-submit:hover { background: #219653; }
+        .btn-action { padding: 5px 10px; border: none; border-radius: 4px; cursor: pointer; color: white; font-size: 12px; font-weight: bold; margin-right: 3px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 25px; border-radius: 8px; width: 500px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .modal-content h3 { margin-top: 0; color: #d35400; }
+        .modal-content p { font-size: 14px; margin: 8px 0; }
+        .btn-close { background: #7f8c8d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; margin-top: 15px; font-weight: bold; }
+        /* 自前サジェスト用 */
+        .form-group { position: relative; }
+        .suggest-box { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #ccc; border-top: none; border-radius: 0 0 4px 4px; box-shadow: 0 4px 8px rgba(0,0,0,0.12); max-height: 180px; overflow-y: auto; z-index: 50; display: none; pointer-events: none; }
+        .suggest-box.open { display: block; pointer-events: auto; }
+        .suggest-item { padding: 7px 10px; font-size: 13px; cursor: pointer; }
+        .suggest-item:hover, .suggest-item.active { background: #fdf0e6; }
+        /* フィルター・ソート */
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+        .toolbar .form-group { min-width: 130px; }
+        .toolbar label { font-size: 11px; font-weight: bold; color: #555; margin-bottom: 4px; display: block; }
+        .toolbar input, .toolbar select { padding: 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+        .sort-tag { display: inline-block; background: #fdf0e6; color: #d35400; border-radius: 10px; padding: 2px 8px; font-size: 11px; margin-left: 4px; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="sidebar-header">📦 第二工場 管理システム</div>
+        <div class="tab-buttons">
+            <button class="tab-btn active" id="btn-tab-1" onclick="switchTab('direct-inventory')">📦 直販在庫管理</button>
+            <button class="tab-btn" id="btn-tab-2" onclick="switchTab('ec-inventory')">💻 第二工場 EC在庫管理</button>
+            <button class="tab-btn" id="btn-tab-3" onclick="switchTab('shortage-management')">⚠️ 不足品・パーツ管理</button>
+            <button class="tab-btn" id="btn-tab-4" onclick="switchTab('ec-request-view')">🚀 第一工場からのEC依頼</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- 1. 直販在庫管理 -->
+        <div id="direct-inventory" class="tab-content active">
+            <div class="header-container">
+                <h1>📦 第二工場 直販在庫管理</h1>
+                <button type="button" onclick="loadCloudData('DirectInv')" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+            
+            <div class="card">
+                <h2>直販在庫の新規登録（詳細スペック付）</h2>
+                <form id="directForm" onsubmit="handleDirectSubmit(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>区分:</label><select id="dirCategory"><option value="ノート">ノートPC</option><option value="デスクトップ">デスクトップPC</option></select></div>
+                        <div class="form-group"><label>メーカー:</label><input type="text" id="dirMaker" data-suggest="makers" autocomplete="off" required></div>
+                        <div class="form-group"><label>型番:</label><input type="text" id="dirModel" data-suggest="models" autocomplete="off" required></div>
+                        <div class="form-group"><label>CPU:</label><input type="text" id="dirCpu" data-suggest="cpus" autocomplete="off" required></div>
+                        <div class="form-group"><label>サイズ:</label><select id="dirSize"><option value="A4">A4</option><option value="B5">B5</option><option value="タブレット">タブレット</option><option value="スマートフォン">スマートフォン</option></select></div>
+                        <div class="form-group"><label>カメラ:</label><select id="dirCam"><option value="あり">あり</option><option value="なし">なし</option><option value="未確認">未確認</option></select></div>
+                        <div class="form-group"><label>Wi-Fi:</label><select id="dirWifi"><option value="あり">あり</option><option value="なし">なし</option><option value="未確認">未確認</option></select></div>
+                        <div class="form-group"><label>テンキー:</label><select id="dirTenkey"><option value="あり">あり</option><option value="なし">なし</option><option value="未確認">未確認</option></select></div>
+                        <div class="form-group"><label>解像度:</label><select id="dirRes"><option value="HD">HD</option><option value="FHD">FHD</option><option value="未確認">未確認</option></select></div>
+                        <div class="form-group"><label>在庫数:</label><input type="number" id="dirCount" value="1" min="1" required></div>
+                    </div>
+                    <button type="submit" class="btn-submit">直販在庫を追加する</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>直販在庫一覧</h2>
+                <div class="toolbar">
+                    <div class="form-group"><label>メーカーで絞込</label><input type="text" id="dirFMaker" oninput="renderDirectInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>型番で絞込</label><input type="text" id="dirFModel" oninput="renderDirectInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>CPUで絞込</label><input type="text" id="dirFCpu" oninput="renderDirectInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>サイズで絞込</label><input type="text" id="dirFSize" oninput="renderDirectInventory()" placeholder="A4/B5"></div>
+                    <button type="button" class="btn-action" style="background:#7f8c8d;" onclick="clearDirFilters()">絞込クリア</button>
+                </div>
+                <p style="font-size:12px; color:#666; margin:4px 0;">並び替え（列名クリックで優先順位づけ）: <span id="dirSortState"></span></p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>区分</th>
+                            <th style="cursor:pointer;" onclick="toggleDirSort('maker')">メーカー ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleDirSort('model')">型番 ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleDirSort('cpu')">CPU ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleDirSort('size')">サイズ ▲▼</th>
+                            <th>在庫数</th>
+                            <th>編集</th>
+                            <th>在庫増減</th>
+                            <th>詳細スペック</th>
+                        </tr>
+                    </thead>
+                    <tbody id="directTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 2. 第二工場 EC在庫管理 -->
+        <div id="ec-inventory" class="tab-content">
+            <div class="header-container">
+                <h1>💻 第二工場 EC在庫管理</h1>
+                <button type="button" onclick="loadCloudData('EcInv2')" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+            
+            <div class="card">
+                <h2>第二工場 EC在庫の新規登録</h2>
+                <form id="ecInvForm" onsubmit="handleEcInvSubmit(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>区分:</label><select id="ecCategory"><option value="ノート">ノートPC</option><option value="デスクトップ">デスクトップPC</option></select></div>
+                        <div class="form-group"><label>メーカー:</label><input type="text" id="ecMaker" data-suggest="makers" autocomplete="off" required></div>
+                        <div class="form-group"><label>型番:</label><input type="text" id="ecModel" data-suggest="models" autocomplete="off" required></div>
+                        <div class="form-group"><label>CPU:</label><input type="text" id="ecCpu" data-suggest="cpus" autocomplete="off" required></div>
+                        <div class="form-group"><label>サイズ:</label><select id="ecSize"><option value="A4">A4</option><option value="B5">B5</option><option value="タブレット">タブレット</option><option value="スマートフォン">スマートフォン</option></select></div>
+                        <div class="form-group"><label>EC在庫数:</label><input type="number" id="ecCount" value="1" min="1" required></div>
+                    </div>
+                    <button type="submit" class="btn-submit">EC在庫を追加する</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>EC在庫一覧</h2>
+                <div class="toolbar">
+                    <div class="form-group"><label>メーカーで絞込</label><input type="text" id="ecFMaker" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>型番で絞込</label><input type="text" id="ecFModel" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>CPUで絞込</label><input type="text" id="ecFCpu" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>サイズで絞込</label><input type="text" id="ecFSize" oninput="renderEcInventory()" placeholder="A4/B5"></div>
+                    <button type="button" class="btn-action" style="background:#7f8c8d;" onclick="clearEcFilters()">絞込クリア</button>
+                </div>
+                <p style="font-size:12px; color:#666; margin:4px 0;">並び替え（列名クリックで優先順位づけ）: <span id="ecSortState"></span></p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>区分</th>
+                            <th style="cursor:pointer;" onclick="toggleEcSort('maker')">メーカー ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleEcSort('model')">型番 ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleEcSort('cpu')">CPU ▲▼</th>
+                            <th style="cursor:pointer;" onclick="toggleEcSort('size')">サイズ ▲▼</th>
+                            <th>EC在庫数</th>
+                            <th>在庫増減</th>
+                            <th>編集</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ecInvTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. 不足品・パーツ管理 -->
+        <div id="shortage-management" class="tab-content">
+            <div class="header-container">
+                <h1>⚠️ 不足品・パーツ管理</h1>
+                <button type="button" onclick="loadCloudData('Shortages')" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+
+            <div class="card">
+                <h2>不足品・パーツの新規登録</h2>
+                <form id="shortageForm" onsubmit="handleShortageSubmit(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>対象PC / 項目:</label><input type="text" id="shoItem" placeholder="例: ThinkPad X280 液晶パネル" required></div>
+                        <div class="form-group"><label>必要数量:</label><input type="number" id="shoCount" value="1" min="1" required></div>
+                        <div class="form-group"><label>ステータス:</label><select id="shoStatus"><option value="手配中">手配中</option><option value="入荷待ち">入荷待ち</option><option value="解決済">解決済</option></select></div>
+                        <div class="form-group"><label>備考:</label><input type="text" id="shoNote" placeholder="任意"></div>
+                    </div>
+                    <button type="submit" class="btn-submit">不足品を登録する</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>不足品リスト</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>不足品内容</th>
+                            <th>数量</th>
+                            <th>ステータス</th>
+                            <th>備考</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shortageTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 4. 第一工場からのEC依頼 -->
+        <div id="ec-request-view" class="tab-content">
+            <div class="header-container">
+                <h1>🚀 第一工場からのEC依頼一覧</h1>
+                <button type="button" onclick="loadCloudData('Requests')" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+
+            <div class="card">
+                <h2>受信した依頼と作業完了（第二工場EC在庫から減算）</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>区分</th>
+                            <th>メーカー / 型番 / CPU</th>
+                            <th>サイズ / メモリ / SSD</th>
+                            <th>台数</th>
+                            <th>ステータス</th>
+                            <th>アクション</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cloudRequestTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="specModal" class="modal">
+        <div class="modal-content">
+            <h3>🔍 詳細スペック確認</h3>
+            <p><b>カメラ:</b> <span id="modalCam"></span></p>
+            <p><b>Wi-Fi:</b> <span id="modalWifi"></span></p>
+            <p><b>テンキー:</b> <span id="modalTenkey"></span></p>
+            <p><b>解像度:</b> <span id="modalRes"></span></p>
+            <button type="button" onclick="closeModal()" class="btn-close">閉じる</button>
+        </div>
+    </div>
+
+    <div id="selectModal" class="modal">
+        <div class="modal-content" style="width: 600px;">
+            <h3>⚠️ 一致するEC在庫が見つかりません</h3>
+            <p id="selectModalDesc" style="color:#c0392b; font-weight:bold;"></p>
+            <p>どのEC在庫から依頼数（<span id="targetReqCount" style="color:#d35400; font-weight:bold;"></span>台）を減らしますか？選択してください。</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>メーカー / 型番 / CPU</th>
+                        <th>現在のEC在庫</th>
+                        <th>ここから減らす</th>
+                    </tr>
+                </thead>
+                <tbody id="selectModalTableBody"></tbody>
+            </table>
+            <button type="button" onclick="closeSelectModal()" class="btn-close">キャンセル</button>
+        </div>
+    </div>
+
+    <div id="editModal" class="modal">
+        <div class="modal-content" style="width:520px;">
+            <h3>✏️ 在庫を編集</h3>
+            <div id="editFields"></div>
+            <div style="display:flex; gap:10px; margin-top:16px; align-items:center;">
+                <button type="button" onclick="saveEdit()" class="btn-submit">保存する</button>
+                <button type="button" onclick="closeEditModal()" class="btn-close" style="margin-top:0;">キャンセル</button>
+                <button type="button" onclick="deleteFromEdit()" class="btn-action" style="background:#c0392b; margin-left:auto; padding:8px 14px;">🗑 この在庫を削除</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = 'https://script.google.com/macros/s/【ここにGASのデプロイURL】/exec';
+        let directInvData = [];
+        let ecInvData = [];
+        let dirSortKeys = [];  // 直販在庫の多段ソート
+        let ecSortKeys = [];   // EC在庫の多段ソート
+        let shortagesData = [];
+        let requestsData = [];
+        let currentSelectingReq = null;
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            if(tabId === 'direct-inventory') document.getElementById('btn-tab-1').classList.add('active');
+            else if(tabId === 'ec-inventory') document.getElementById('btn-tab-2').classList.add('active');
+            else if(tabId === 'shortage-management') document.getElementById('btn-tab-3').classList.add('active');
+            else document.getElementById('btn-tab-4').classList.add('active');
+        }
+
+        // ===== 自前サジェスト =====
+        const suggestData = { makers: [], models: [], cpus: [] };
+
+        function updateDatalists() {
+            const allItems = [...directInvData, ...ecInvData, ...shortagesData, ...requestsData];
+            const makers = new Set(), models = new Set(), cpus = new Set();
+            allItems.forEach(i => {
+                if(i.maker) makers.add(i.maker);
+                if(i.model) models.add(i.model);
+                if(i.cpu) cpus.add(i.cpu);
+            });
+            suggestData.makers = [...makers];
+            suggestData.models = [...models];
+            suggestData.cpus = [...cpus];
+        }
+
+        // 全入力欄で共用する候補ボックスを1つだけ body 直下に作る（入力欄のレイアウトに干渉しない）
+        let sharedSuggestBox = null;
+        let activeInput = null;
+
+        function ensureSuggestBox() {
+            if (sharedSuggestBox) return sharedSuggestBox;
+            const box = document.createElement('div');
+            box.className = 'suggest-box';
+            box.style.position = 'absolute';
+            box.style.zIndex = '2000';
+            document.body.appendChild(box);
+            sharedSuggestBox = box;
+            return box;
+        }
+
+        function closeSuggest() {
+            if (sharedSuggestBox) { sharedSuggestBox.classList.remove('open'); sharedSuggestBox.innerHTML = ''; }
+            activeInput = null;
+        }
+
+        function showSuggestFor(input) {
+            const box = ensureSuggestBox();
+            const kind = input.getAttribute('data-suggest');
+            const list = suggestData[kind] || [];
+            const q = input.value.trim().toLowerCase();
+            const matched = list.filter(v => String(v).toLowerCase().includes(q)).slice(0, 30);
+            box.innerHTML = '';
+            if (matched.length === 0) { closeSuggest(); return; }
+            matched.forEach(v => {
+                const item = document.createElement('div');
+                item.className = 'suggest-item';
+                item.textContent = v;
+                item.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    input.value = v;
+                    closeSuggest();
+                });
+                box.appendChild(item);
+            });
+            // 入力欄の真下に配置
+            const r = input.getBoundingClientRect();
+            box.style.left = (r.left + window.scrollX) + 'px';
+            box.style.top = (r.bottom + window.scrollY) + 'px';
+            box.style.width = r.width + 'px';
+            box.classList.add('open');
+            activeInput = input;
+        }
+
+        function buildSuggest(input) {
+            input.addEventListener('input', () => showSuggestFor(input));
+            input.addEventListener('blur', () => setTimeout(closeSuggest, 150));
+        }
+
+        // ページの読み込み完了後に初期化（初回クリックを妨げない）
+        window.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('input[data-suggest]').forEach(buildSuggest);
+        });
+
+        // ===== 共通フィルター・多段ソート =====
+        const sortLabel = { maker:'メーカー', model:'型番', cpu:'CPU', size:'サイズ' };
+
+        function applyFilterSort(data, filters, sortKeys) {
+            let rows = data.map((item, index) => ({ item, index }));
+            rows = rows.filter(({item}) => filters.every(f =>
+                String(item[f.key] || '').toLowerCase().includes(f.val)
+            ));
+            if (sortKeys.length > 0) {
+                rows.sort((a, b) => {
+                    for (const {key, dir} of sortKeys) {
+                        const cmp = String(a.item[key]||'').localeCompare(String(b.item[key]||''), 'ja', {numeric:true});
+                        if (cmp !== 0) return cmp * dir;
+                    }
+                    return 0;
+                });
+            }
+            return rows;
+        }
+
+        function toggleSortKey(sortKeys, key) {
+            const ex = sortKeys.find(s => s.key === key);
+            if (!ex) sortKeys.push({ key, dir: 1 });
+            else if (ex.dir === 1) ex.dir = -1;
+            else { const i = sortKeys.indexOf(ex); sortKeys.splice(i, 1); }
+        }
+
+        function renderSortStateEl(elId, sortKeys) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            if (sortKeys.length === 0) { el.innerHTML = '<span style="color:#999;">なし</span>'; return; }
+            el.innerHTML = sortKeys.map((s, i) =>
+                `<span class="sort-tag">${i+1}. ${sortLabel[s.key]} ${s.dir===1?'▲':'▼'}</span>`
+            ).join('');
+        }
+
+        // 直販在庫のフィルター/ソート操作
+        function toggleDirSort(key) { toggleSortKey(dirSortKeys, key); renderDirectInventory(); }
+        function clearDirFilters() {
+            ['dirFMaker','dirFModel','dirFCpu','dirFSize'].forEach(id => document.getElementById(id).value = '');
+            renderDirectInventory();
+        }
+        function getDirFilters() {
+            return [
+                { key:'maker', val:(document.getElementById('dirFMaker').value||'').trim().toLowerCase() },
+                { key:'model', val:(document.getElementById('dirFModel').value||'').trim().toLowerCase() },
+                { key:'cpu',   val:(document.getElementById('dirFCpu').value||'').trim().toLowerCase() },
+                { key:'size',  val:(document.getElementById('dirFSize').value||'').trim().toLowerCase() },
+            ];
+        }
+
+        // EC在庫のフィルター/ソート操作
+        function toggleEcSort(key) { toggleSortKey(ecSortKeys, key); renderEcInventory(); }
+        function clearEcFilters() {
+            ['ecFMaker','ecFModel','ecFCpu','ecFSize'].forEach(id => document.getElementById(id).value = '');
+            renderEcInventory();
+        }
+        function getEcFilters() {
+            return [
+                { key:'maker', val:(document.getElementById('ecFMaker').value||'').trim().toLowerCase() },
+                { key:'model', val:(document.getElementById('ecFModel').value||'').trim().toLowerCase() },
+                { key:'cpu',   val:(document.getElementById('ecFCpu').value||'').trim().toLowerCase() },
+                { key:'size',  val:(document.getElementById('ecFSize').value||'').trim().toLowerCase() },
+            ];
+        }
+
+        function loadCloudData(sheetName) {
+            fetch(`${GAS_URL}?sheet=${sheetName}`)
+            .then(res => res.json())
+            .then(data => {
+                if(sheetName === 'DirectInv') { directInvData = data.filter(i => i.maker); renderDirectInventory(); }
+                else if(sheetName === 'EcInv2') { ecInvData = data.filter(i => i.maker); renderEcInventory(); }
+                else if(sheetName === 'Shortages') { shortagesData = data.filter(i => i.item || i.maker); renderShortages(); }
+                else if(sheetName === 'Requests') { requestsData = data.filter(i => i.maker); renderCloudRequests(); }
+                updateDatalists();
+            })
+            .catch(err => console.error('同期エラー:', err));
+        }
+
+        function postCloud(sheetName, payload) {
+            payload.sheet = sheetName;
+            fetch(GAS_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(() => {
+                setTimeout(() => loadCloudData(sheetName), 1000);
+            });
+        }
+
+        // 在庫増減：画面は即時反映、サーバー送信はまとめて遅延実行（連打対策）
+        const pendingSaves = {};
+        let saveTimer = null;
+
+        function scheduleSave(sheet, item) {
+            const key = sheet + '|' + [item.maker, item.model, item.cpu, item.size||'', item.memory||'', item.ssd||'', item.cam||'', item.wifi||'', item.tenkey||'', item.res||''].join('#');
+            pendingSaves[key] = { sheet, item };
+            if (saveTimer) clearTimeout(saveTimer);
+            saveTimer = setTimeout(flushSaves, 800);
+        }
+
+        function flushSaves() {
+            const jobs = Object.values(pendingSaves);
+            Object.keys(pendingSaves).forEach(k => delete pendingSaves[k]);
+            saveTimer = null;
+            const sheets = new Set();
+            jobs.forEach(({sheet, item}) => {
+                sheets.add(sheet);
+                fetch(GAS_URL, {
+                    method: 'POST', mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...item, sheet })
+                });
+            });
+            setTimeout(() => sheets.forEach(s => loadCloudData(s)), 1200);
+        }
+
+        function syncCloudSheet(sheetName, dataList) {
+            let headers;
+            if (sheetName === 'Shortages') headers = ['item', 'count', 'status', 'note'];
+            else if (sheetName === 'DirectInv') headers = ['category', 'maker', 'model', 'cpu', 'size', 'cam', 'wifi', 'tenkey', 'res', 'count'];
+            else headers = ['category', 'maker', 'model', 'cpu', 'size', 'count']; // EcInv2
+            const rows = dataList.map(item => headers.map(h => item[h] !== undefined ? item[h] : ''));
+            fetch(GAS_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sheet: sheetName, action: 'sync', headers: headers, rows: rows })
+            }).then(() => setTimeout(() => loadCloudData(sheetName), 1000));
+        }
+
+        // --- 直販在庫 ---
+        function handleDirectSubmit(e) {
+            e.preventDefault();
+            const maker = document.getElementById('dirMaker').value.trim();
+            const model = document.getElementById('dirModel').value.trim();
+            const cpu = document.getElementById('dirCpu').value.trim();
+            const size = document.getElementById('dirSize').value;
+            const count = Number(document.getElementById('dirCount').value);
+            const category = document.getElementById('dirCategory').value;
+            const cam = document.getElementById('dirCam').value;
+            const wifi = document.getElementById('dirWifi').value;
+            const tenkey = document.getElementById('dirTenkey').value;
+            const res = document.getElementById('dirRes').value;
+
+            let found = directInvData.find(i => i.maker.trim() === maker && i.model.trim() === model && i.cpu.trim() === cpu && String(i.size||'').trim() === size);
+            if(found) {
+                found.count = Number(found.count) + count;
+                postCloud('DirectInv', found);
+            } else {
+                const payload = { category, maker, model, cpu, size, cam, wifi, tenkey, res, count };
+                directInvData.push(payload);
+                postCloud('DirectInv', payload);
+            }
+            document.getElementById('directForm').reset();
+            renderDirectInventory();
+            alert('直販在庫を追加しました！');
+        }
+
+        function renderDirectInventory() {
+            const tbody = document.getElementById('directTableBody');
+            if(!tbody) return;
+            renderSortStateEl('dirSortState', dirSortKeys);
+            tbody.innerHTML = '';
+            const rows = applyFilterSort(directInvData, getDirFilters(), dirSortKeys);
+            rows.forEach(({item, index}) => {
+                tbody.innerHTML += `<tr>
+                    <td>${item.category || '-'}</td>
+                    <td><b>${item.maker || '-'}</b></td>
+                    <td>${item.model || ''}</td>
+                    <td>${item.cpu || ''}</td>
+                    <td>${item.size || '-'}</td>
+                    <td style="color:#d35400; font-weight:bold;">${item.count || 0}台</td>
+                    <td><button type="button" onclick="openDirectEdit(${index})" class="btn-action" style="background:#16a085;">編集</button></td>
+                    <td>
+                        <button type="button" onclick="adjustDirectCount(${index}, 1)" class="btn-action" style="background:#27ae60;">+1</button>
+                        <button type="button" onclick="adjustDirectCount(${index}, -1)" class="btn-action" style="background:#e67e22;">-1</button>
+                    </td>
+                    <td><button type="button" onclick="openSpecModal('${item.cam||'未確認'}', '${item.wifi||'未確認'}', '${item.tenkey||'未確認'}', '${item.res||'未確認'}')" class="btn-action" style="background:#2980b9;">詳細確認</button></td>
+                </tr>`;
+            });
+            if(rows.length === 0) tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#999; padding:20px;">該当する在庫はありません</td></tr>`;
+        }
+
+        function adjustDirectCount(index, amount) {
+            directInvData[index].count = Math.max(0, (Number(directInvData[index].count) || 0) + amount);
+            renderDirectInventory();
+            scheduleSave('DirectInv', directInvData[index]);
+        }
+
+        function excludeDirectItem(index) {
+            if(!confirm('この在庫を削除しますか？')) return;
+            directInvData.splice(index, 1);
+            renderDirectInventory();
+            syncCloudSheet('DirectInv', directInvData);
+        }
+
+        // --- 第二工場 EC在庫 ---
+        function handleEcInvSubmit(e) {
+            e.preventDefault();
+            const maker = document.getElementById('ecMaker').value.trim();
+            const model = document.getElementById('ecModel').value.trim();
+            const cpu = document.getElementById('ecCpu').value.trim();
+            const size = document.getElementById('ecSize').value;
+            const count = Number(document.getElementById('ecCount').value);
+            const category = document.getElementById('ecCategory').value;
+
+            let found = ecInvData.find(i => i.maker.trim() === maker && i.model.trim() === model && i.cpu.trim() === cpu && String(i.size||'').trim() === size);
+            if(found) {
+                found.count = Number(found.count) + count;
+                postCloud('EcInv2', found);
+            } else {
+                const payload = { category, maker, model, cpu, size, count };
+                ecInvData.push(payload);
+                postCloud('EcInv2', payload);
+            }
+            document.getElementById('ecInvForm').reset();
+            renderEcInventory();
+            alert('EC在庫を追加しました！');
+        }
+
+        function renderEcInventory() {
+            const tbody = document.getElementById('ecInvTableBody');
+            if(!tbody) return;
+            renderSortStateEl('ecSortState', ecSortKeys);
+            tbody.innerHTML = '';
+            const rows = applyFilterSort(ecInvData, getEcFilters(), ecSortKeys);
+            rows.forEach(({item, index}) => {
+                tbody.innerHTML += `<tr>
+                    <td>${item.category || '-'}</td>
+                    <td><b>${item.maker || '-'}</b></td>
+                    <td>${item.model || ''}</td>
+                    <td>${item.cpu || ''}</td>
+                    <td>${item.size || '-'}</td>
+                    <td style="color:#d35400; font-weight:bold;">${item.count || 0}台</td>
+                    <td>
+                        <button type="button" onclick="adjustEcCount(${index}, 1)" class="btn-action" style="background:#27ae60;">+1</button>
+                        <button type="button" onclick="adjustEcCount(${index}, -1)" class="btn-action" style="background:#e67e22;">-1</button>
+                    </td>
+                    <td><button type="button" onclick="openEcEdit(${index})" class="btn-action" style="background:#16a085;">編集</button></td>
+                </tr>`;
+            });
+            if(rows.length === 0) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#999; padding:20px;">該当する在庫はありません</td></tr>`;
+        }
+
+        function adjustEcCount(index, amount) {
+            ecInvData[index].count = Math.max(0, (Number(ecInvData[index].count) || 0) + amount);
+            renderEcInventory();
+            scheduleSave('EcInv2', ecInvData[index]);
+        }
+
+        function deleteEcItem(index) {
+            if(!confirm('このEC在庫を削除しますか？')) return;
+            ecInvData.splice(index, 1);
+            renderEcInventory();
+            syncCloudSheet('EcInv2', ecInvData);
+        }
+
+        // 編集モーダル内からの削除
+        function deleteFromEdit() {
+            if (!editContext) return;
+            if(!confirm('この在庫を削除しますか？')) return;
+            if (editContext.type === 'direct') {
+                directInvData.splice(editContext.index, 1);
+                syncCloudSheet('DirectInv', directInvData);
+                renderDirectInventory();
+            } else {
+                ecInvData.splice(editContext.index, 1);
+                syncCloudSheet('EcInv2', ecInvData);
+                renderEcInventory();
+            }
+            closeEditModal();
+            alert('在庫を削除しました。');
+        }
+
+        // ===== 在庫の編集（全項目） =====
+        let editContext = null;  // {type:'direct'|'ec', index}
+
+        function openDirectEdit(index) {
+            editContext = { type: 'direct', index };
+            const item = directInvData[index];
+            const fields = [
+                { key:'category', label:'区分', type:'select', options:['ノート','デスクトップ'] },
+                { key:'maker', label:'メーカー', type:'text' },
+                { key:'model', label:'型番', type:'text' },
+                { key:'cpu', label:'CPU', type:'text' },
+                { key:'size', label:'サイズ', type:'select', options:['A4','B5','タブレット','スマートフォン'] },
+                { key:'cam', label:'カメラ', type:'select', options:['あり','なし','未確認'] },
+                { key:'wifi', label:'Wi-Fi', type:'select', options:['あり','なし','未確認'] },
+                { key:'tenkey', label:'テンキー', type:'select', options:['あり','なし','未確認'] },
+                { key:'res', label:'解像度', type:'select', options:['HD','FHD','未確認'] },
+                { key:'count', label:'在庫数', type:'number' },
+            ];
+            buildEditFields(fields, item);
+            document.getElementById('editModal').classList.add('open');
+        }
+
+        function openEcEdit(index) {
+            editContext = { type: 'ec', index };
+            const item = ecInvData[index];
+            const fields = [
+                { key:'category', label:'区分', type:'select', options:['ノート','デスクトップ'] },
+                { key:'maker', label:'メーカー', type:'text' },
+                { key:'model', label:'型番', type:'text' },
+                { key:'cpu', label:'CPU', type:'text' },
+                { key:'size', label:'サイズ', type:'select', options:['A4','B5','タブレット','スマートフォン'] },
+                { key:'count', label:'在庫数', type:'number' },
+            ];
+            buildEditFields(fields, item);
+            document.getElementById('editModal').classList.add('open');
+        }
+
+        function buildEditFields(fields, item) {
+            const box = document.getElementById('editFields');
+            box.innerHTML = '';
+            box._fields = fields;  // 保存時に使う
+            fields.forEach(f => {
+                const val = item[f.key] !== undefined ? item[f.key] : '';
+                let inputHtml;
+                if (f.type === 'select') {
+                    inputHtml = `<select id="edit_${f.key}" style="width:100%; padding:7px; border:1px solid #ccc; border-radius:4px;">` +
+                        f.options.map(o => `<option value="${o}" ${String(val)===o?'selected':''}>${o}</option>`).join('') +
+                        `</select>`;
+                } else {
+                    inputHtml = `<input type="${f.type}" id="edit_${f.key}" value="${String(val).replace(/"/g,'&quot;')}" style="width:100%; padding:7px; border:1px solid #ccc; border-radius:4px;">`;
+                }
+                box.innerHTML += `<div style="margin-bottom:10px;"><label style="font-size:12px; font-weight:bold; color:#555; display:block; margin-bottom:3px;">${f.label}</label>${inputHtml}</div>`;
+            });
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.remove('open');
+            editContext = null;
+        }
+
+        function saveEdit() {
+            if (!editContext) return;
+            const box = document.getElementById('editFields');
+            const fields = box._fields || [];
+            const updated = {};
+            fields.forEach(f => {
+                const el = document.getElementById('edit_' + f.key);
+                if (!el) return;
+                updated[f.key] = (f.type === 'number') ? Number(el.value) : el.value.trim();
+            });
+
+            if (editContext.type === 'direct') {
+                directInvData.splice(editContext.index, 1, updated);
+                syncCloudSheet('DirectInv', directInvData);
+                renderDirectInventory();
+            } else {
+                ecInvData.splice(editContext.index, 1, updated);
+                syncCloudSheet('EcInv2', ecInvData);
+                renderEcInventory();
+            }
+            closeEditModal();
+            alert('在庫を更新しました。');
+        }
+
+        // --- 不足品管理 ---
+        function handleShortageSubmit(e) {
+            e.preventDefault();
+            const payload = {
+                item: document.getElementById('shoItem').value.trim(),
+                count: Number(document.getElementById('shoCount').value),
+                status: document.getElementById('shoStatus').value,
+                note: document.getElementById('shoNote').value.trim()
+            };
+            document.getElementById('shortageForm').reset();
+            postCloud('Shortages', payload);
+            alert('不足品を登録しました！');
+        }
+
+        function renderShortages() {
+            const tbody = document.getElementById('shortageTableBody');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            // 解決済は一覧に出さない（選択された時点で削除されるので通常は無いが、念のため除外）
+            const visible = shortagesData.map((item, index) => ({item, index})).filter(({item}) => item.status !== '解決済');
+            visible.forEach(({item, index}) => {
+                let badgeColor = item.status === '入荷待ち' ? '#3498db' : '#e67e22';
+                const statuses = ['手配中','入荷待ち','解決済'];
+                const opts = statuses.map(s => `<option value="${s}" ${item.status===s?'selected':''}>${s}</option>`).join('');
+                tbody.innerHTML += `<tr>
+                    <td><b>${item.item || '-'}</b></td>
+                    <td style="font-weight:bold;">${item.count || 0}</td>
+                    <td>
+                        <span style="background:${badgeColor}; color:white; padding:3px 8px; border-radius:4px; font-size:11px; margin-right:6px;">${item.status}</span>
+                        <select onchange="changeShortageStatus(${index}, this.value)" style="padding:4px; border:1px solid #ccc; border-radius:4px; font-size:12px;">${opts}</select>
+                    </td>
+                    <td style="font-size:12px;">${item.note || ''}</td>
+                    <td>
+                        <button type="button" onclick="deleteShortage(${index})" class="btn-action" style="background:#c0392b;">削除</button>
+                    </td>
+                </tr>`;
+            });
+            if(visible.length === 0) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#999; padding:20px;">登録された不足品はありません</td></tr>`;
+        }
+
+        // ステータスを任意に選択して変更。「解決済」を選んだら行を完全削除する。
+        function changeShortageStatus(index, newStatus) {
+            if (newStatus === '解決済') {
+                if (!confirm('「解決済」にすると、この不足品は一覧から削除されます。よろしいですか？')) {
+                    renderShortages();  // 選択を元に戻す
+                    return;
+                }
+                shortagesData.splice(index, 1);
+                renderShortages();
+                syncCloudSheet('Shortages', shortagesData);
+                return;
+            }
+            shortagesData[index].status = newStatus;
+            renderShortages();
+            postCloud('Shortages', shortagesData[index]);
+        }
+
+        function deleteShortage(index) {
+            if(!confirm('削除しますか？')) return;
+            shortagesData.splice(index, 1);
+            renderShortages();
+            syncCloudSheet('Shortages', shortagesData);
+        }
+
+        // --- 依頼 & 在庫自動減算（maker/model/cpuで照合。EC在庫にmemory/ssdは無い） ---
+        function renderCloudRequests() {
+            const tbody = document.getElementById('cloudRequestTableBody');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            // 第二工場では「作業中」の依頼だけ表示する。
+            // 作業完了すると status が「受取待ち」以降になり、この一覧からは自動的に消える。
+            const activeRequests = requestsData.filter(req => (req.status || '作業中') === '作業中');
+            activeRequests.forEach((req) => {
+                let statusBadge = `<span style="background:#e67e22; color:white; padding:3px 8px; border-radius:4px; font-size:11px;">${req.status || '作業中'}</span>`;
+                let actionBtn = `<button type="button" onclick='processRequestComplete(${JSON.stringify(req)})' class="btn-action" style="background:#27ae60;">✨ 作業完了（第二工場EC在庫を減算）</button>`;
+
+                tbody.innerHTML += `<tr>
+                    <td>${req.category || '-'}</td>
+                    <td><b>${req.maker || ''}</b> / ${req.model || ''} / ${req.cpu || ''}</td>
+                    <td>${req.size || '-'} / ${req.memory || '-'} / ${req.ssd || '-'}</td>
+                    <td style="color:#d35400; font-weight:bold;">${req.count || 0}台</td>
+                    <td>${statusBadge}</td>
+                    <td>${actionBtn}</td>
+                </tr>`;
+            });
+            if(activeRequests.length === 0) tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#999; padding:20px;">現在作業中の依頼はありません。</td></tr>`;
+        }
+
+        function processRequestComplete(req) {
+            let foundIndex = ecInvData.findIndex(item => 
+                item.maker.trim() === req.maker.trim() && 
+                item.model.trim() === req.model.trim() && 
+                item.cpu.trim() === req.cpu.trim() &&
+                String(item.size||'').trim() === String(req.size||'').trim()
+            );
+
+            if (foundIndex !== -1) {
+                ecInvData[foundIndex].count = Math.max(0, Number(ecInvData[foundIndex].count) - Number(req.count));
+                renderEcInventory();
+                postCloud('EcInv2', ecInvData[foundIndex]);
+
+                req.status = '受取待ち';
+                postCloud('Requests', req);
+                alert('作業完了しました！第二工場のEC在庫から数値を減らし、第一工場へ通知しました。');
+            } else {
+                currentSelectingReq = req;
+                document.getElementById('selectModalDesc').innerText = `「${req.maker} / ${req.model} / ${req.cpu} / ${req.size||'-'}」に一致する在庫が第二工場のEC在庫管理に見つかりません。`;
+                document.getElementById('targetReqCount').innerText = req.count;
+                
+                const selectTbody = document.getElementById('selectModalTableBody');
+                selectTbody.innerHTML = '';
+                ecInvData.forEach((ecItem, idx) => {
+                    selectTbody.innerHTML += `<tr>
+                        <td><b>${ecItem.maker}</b> / ${ecItem.model} / ${ecItem.cpu} / ${ecItem.size||'-'}</td>
+                        <td style="color:#d35400; font-weight:bold;">${ecItem.count}台</td>
+                        <td><button type="button" onclick="deductFromSpecificEc(${idx})" class="btn-action" style="background:#27ae60;">ここから ${req.count}台 減らす</button></td>
+                    </tr>`;
+                });
+                document.getElementById('selectModal').style.display = 'flex';
+            }
+        }
+
+        function deductFromSpecificEc(ecIndex) {
+            const req = currentSelectingReq;
+            ecInvData[ecIndex].count = Math.max(0, Number(ecInvData[ecIndex].count) - Number(req.count));
+            renderEcInventory();
+            postCloud('EcInv2', ecInvData[ecIndex]);
+            closeSelectModal();
+
+            req.status = '受取待ち';
+            postCloud('Requests', req);
+            alert('指定のEC在庫から減算し、第一工場へ通知しました。');
+        }
+
+        function openSpecModal(cam, wifi, tenkey, res) {
+            document.getElementById('modalCam').innerText = cam;
+            document.getElementById('modalWifi').innerText = wifi;
+            document.getElementById('modalTenkey').innerText = tenkey;
+            document.getElementById('modalRes').innerText = res;
+            document.getElementById('specModal').style.display = 'flex';
+        }
+        function closeModal() { document.getElementById('specModal').style.display = 'none'; }
+        function closeSelectModal() { document.getElementById('selectModal').style.display = 'none'; currentSelectingReq = null; }
+
+        // 初期ロード
+        loadCloudData('DirectInv');
+        loadCloudData('EcInv2');
+        loadCloudData('Shortages');
+        loadCloudData('Requests');
+    </script>
+</body>
+</html>

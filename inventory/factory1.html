@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>第一工場 - EC在庫・出荷・依頼管理ダッシュボード</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #f4f6f9; margin: 0; color: #333; display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 260px; background: #2c3e50; color: white; display: flex; flex-direction: column; flex-shrink: 0; box-shadow: 2px 0 5px rgba(0,0,0,0.1); }
+        .sidebar-header { padding: 20px; font-size: 16px; font-weight: bold; border-bottom: 1px solid #34495e; background: #1a252f; text-align: center; }
+        .tab-buttons { display: flex; flex-direction: column; padding: 15px 10px; gap: 8px; }
+        .tab-btn { padding: 12px 15px; background: transparent; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; color: #bdc3c7; text-align: left; font-size: 14px; transition: all 0.2s; }
+        .tab-btn:hover { background: #34495e; color: white; }
+        .tab-btn.active { background: #2980b9; color: white; }
+        .main-content { flex-grow: 1; padding: 30px; overflow-y: auto; background: #f4f6f9; }
+        .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2980b9; padding-bottom: 10px; margin-bottom: 20px; }
+        h1 { color: #2980b9; margin: 0; font-size: 22px; }
+        .btn-refresh { background: #3498db; color: white; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 5px; }
+        .btn-refresh:hover { background: #2980b9; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #3498db; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 11px; font-weight: bold; margin-bottom: 4px; color: #555; }
+        .form-group input, .form-group select { padding: 7px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
+        .btn-submit { background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .btn-submit:hover { background: #219653; }
+        .btn-action { padding: 5px 10px; border: none; border-radius: 4px; cursor: pointer; color: white; font-size: 12px; font-weight: bold; margin-right: 3px; }
+        /* 自前サジェスト用 */
+        .form-group { position: relative; }
+        .suggest-box { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #ccc; border-top: none; border-radius: 0 0 4px 4px; box-shadow: 0 4px 8px rgba(0,0,0,0.12); max-height: 180px; overflow-y: auto; z-index: 50; display: none; }
+        .suggest-box.open { display: block; }
+        .suggest-item { padding: 7px 10px; font-size: 13px; cursor: pointer; }
+        .suggest-item:hover, .suggest-item.active { background: #eaf2fb; }
+        /* 未完成/完成 切り替え・フィルター・ソート */
+        .seg { display: inline-flex; border: 1px solid #2980b9; border-radius: 6px; overflow: hidden; margin-bottom: 15px; }
+        .seg button { padding: 8px 18px; border: none; background: #fff; color: #2980b9; cursor: pointer; font-weight: bold; font-size: 13px; }
+        .seg button.active { background: #2980b9; color: #fff; }
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+        .toolbar .form-group { min-width: 130px; }
+        .toolbar label { font-size: 11px; font-weight: bold; color: #555; margin-bottom: 4px; display: block; }
+        .toolbar input, .toolbar select { padding: 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+        .sort-tag { display: inline-block; background: #eaf2fb; color: #2980b9; border-radius: 10px; padding: 2px 8px; font-size: 11px; margin-left: 4px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal.open { display: flex; }
+        .modal-content { background: white; padding: 25px; border-radius: 8px; width: 460px; max-width: 90vw; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .modal-content h3 { margin-top: 0; color: #2980b9; }
+        .modal-content p { font-size: 14px; margin: 8px 0; }
+        .modal-content input[type=number] { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 15px; box-sizing: border-box; margin-top: 6px; }
+        .btn-close { background: #7f8c8d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; margin-top: 15px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">💻 第一工場 管理システム</div>
+        <div class="tab-buttons">
+            <button class="tab-btn active" id="btn-tab-1" onclick="switchTab('ec-inventory')">📦 EC在庫管理</button>
+            <button class="tab-btn" id="btn-tab-2" onclick="switchTab('ec-request')">🚀 第二工場へのEC依頼</button>
+            <button class="tab-btn" id="btn-tab-3" onclick="switchTab('csv-rakuten')">🛒 楽天CSV取込</button>
+            <button class="tab-btn" id="btn-tab-4" onclick="switchTab('csv-yahoo')">🅨 Yahoo!CSV取込</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <!-- 1. EC在庫管理（未完成／完成 切り替え式） -->
+        <div id="ec-inventory" class="tab-content active">
+            <div class="header-container">
+                <h1>📦 EC在庫管理</h1>
+                <button type="button" onclick="reloadEcInv()" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+
+            <div class="seg">
+                <button type="button" id="segWip" class="active" onclick="switchEcView('wip')">🛠️ 未完成在庫</button>
+                <button type="button" id="segDone" onclick="switchEcView('done')">✅ 完成在庫</button>
+            </div>
+
+            <div id="ecTotal" style="font-size:15px; font-weight:bold; color:#2980b9; margin: 0 0 14px 2px;"></div>
+
+            <div class="card">
+                <h2><span id="ecFormTitle">未完成在庫</span>を追加する</h2>
+                <form id="ecInvForm" onsubmit="handleEcInvSubmit(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>区分:</label><select id="ecCategory"><option value="ノート">ノートPC</option><option value="デスクトップ">デスクトップPC</option></select></div>
+                        <div class="form-group"><label>メーカー:</label><input type="text" id="ecMaker" data-suggest="makers" autocomplete="off" required></div>
+                        <div class="form-group"><label>型番:</label><input type="text" id="ecModel" data-suggest="models" autocomplete="off" required></div>
+                        <div class="form-group"><label>CPU:</label><input type="text" id="ecCpu" data-suggest="cpus" autocomplete="off" required></div>
+                        <div class="form-group"><label>サイズ:</label><select id="ecSize"><option value="A4">A4</option><option value="B5">B5</option><option value="タブレット">タブレット</option><option value="スマートフォン">スマートフォン</option></select></div>
+                        <div class="form-group"><label>メモリ:</label><input type="text" id="ecMemory" data-suggest="memories" autocomplete="off" placeholder="例: 8GB"></div>
+                        <div class="form-group"><label>SSD:</label><input type="text" id="ecSsd" data-suggest="ssds" autocomplete="off" placeholder="例: 256GB"></div>
+                        <div class="form-group"><label>在庫数:</label><input type="number" id="ecCount" value="1" min="1" required></div>
+                    </div>
+                    <button type="submit" class="btn-submit"><span id="ecSubmitLabel">未完成在庫</span>を追加する</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2 id="ecListTitle">未完成 EC在庫一覧</h2>
+                <div class="toolbar">
+                    <div class="form-group"><label>メーカーで絞込</label><input type="text" id="fMaker" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>型番で絞込</label><input type="text" id="fModel" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>CPUで絞込</label><input type="text" id="fCpu" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>サイズで絞込</label><input type="text" id="fSize" oninput="renderEcInventory()" placeholder="A4/B5"></div>
+                    <div class="form-group"><label>メモリで絞込</label><input type="text" id="fMemory" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>SSDで絞込</label><input type="text" id="fSsd" oninput="renderEcInventory()" placeholder="部分一致"></div>
+                    <div class="form-group"><label>管理番号で絞込</label><input type="text" id="fKanri" oninput="renderEcInventory()" placeholder="完成在庫のみ"></div>
+                    <button type="button" class="btn-action" style="background:#7f8c8d;" onclick="clearEcFilters()">絞込クリア</button>
+                </div>
+                <p style="font-size:12px; color:#666; margin:4px 0;">並び替え（クリックで優先順位づけ。もう一度で昇順/降順、3回目で解除）:
+                    <span id="sortState"></span>
+                </p>
+                <table>
+                    <thead>
+                        <tr id="ecTableHead"></tr>
+                    </thead>
+                    <tbody id="ecInvTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 2. 第二工場へのEC依頼 -->
+        <div id="ec-request" class="tab-content">
+            <div class="header-container">
+                <h1>🚀 第二工場へのEC依頼</h1>
+                <button type="button" onclick="loadCloudData('Requests')" class="btn-refresh">🔄 スプシから最新を取得</button>
+            </div>
+
+            <div class="card">
+                <h2>新規EC依頼の発行</h2>
+                <form id="requestForm" onsubmit="handleRequestSubmit(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>区分:</label><select id="reqCategory"><option value="ノート">ノートPC</option><option value="デスクトップ">デスクトップPC</option></select></div>
+                        <div class="form-group"><label>メーカー:</label><input type="text" id="reqMaker" data-suggest="makers" autocomplete="off" required></div>
+                        <div class="form-group"><label>型番:</label><input type="text" id="reqModel" data-suggest="models" autocomplete="off" required></div>
+                        <div class="form-group"><label>CPU:</label><input type="text" id="reqCpu" data-suggest="cpus" autocomplete="off" required></div>
+                        <div class="form-group"><label>サイズ:</label><select id="reqSize"><option value="A4">A4</option><option value="B5">B5</option><option value="タブレット">タブレット</option><option value="スマートフォン">スマートフォン</option></select></div>
+                        <div class="form-group"><label>メモリ:</label><input type="text" id="reqMemory" data-suggest="memories" autocomplete="off" placeholder="例: 8GB" required></div>
+                        <div class="form-group"><label>SSD:</label><input type="text" id="reqSsd" data-suggest="ssds" autocomplete="off" placeholder="例: 256GB" required></div>
+                        <div class="form-group"><label>依頼台数:</label><input type="number" id="reqCount" value="1" min="1" required></div>
+                    </div>
+                    <button type="submit" class="btn-submit">第二工場へ依頼を送信</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>送信済みの依頼一覧</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>区分</th>
+                            <th>メーカー / 型番 / CPU</th>
+                            <th>サイズ / メモリ / SSD</th>
+                            <th>台数</th>
+                            <th>ステータス</th>
+                            <th>アクション</th>
+                        </tr>
+                    </thead>
+                    <tbody id="requestTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. 楽天CSV取込 -->
+        <div id="csv-rakuten" class="tab-content">
+            <div class="header-container">
+                <h1>🛒 楽天CSV取込（完成在庫から引き当て）</h1>
+                <button type="button" onclick="reloadEcInv()" class="btn-refresh">🔄 在庫を最新に</button>
+            </div>
+            <div class="card">
+                <h2>① 楽天の注文CSVを選択</h2>
+                <p style="font-size:13px; color:#666;">楽天RMSからダウンロードした注文CSV（タブ区切り／カンマ区切り）を選んでください。読み込むと、どの在庫からいくつ引くかのプレビューが下に出ます。まだ在庫は変更されません。</p>
+                <input type="file" id="rakutenFile" accept=".csv,.txt" onchange="handleCsvFile('rakuten')" style="margin-top:8px;">
+            </div>
+            <div class="card" id="rakutenPreviewCard" style="display:none;">
+                <h2>② 引き当てプレビュー</h2>
+                <p style="font-size:13px; color:#666;">内容を確認して、問題なければ「この内容で在庫を引く」を押してください。</p>
+                <div id="rakutenPreview"></div>
+                <button type="button" class="btn-submit" style="margin-top:12px;" onclick="applyCsv('rakuten')">この内容で在庫を引く</button>
+            </div>
+        </div>
+
+        <!-- 4. Yahoo CSV取込 -->
+        <div id="csv-yahoo" class="tab-content">
+            <div class="header-container">
+                <h1>🅨 Yahoo!ショッピングCSV取込（完成在庫から引き当て）</h1>
+                <button type="button" onclick="reloadEcInv()" class="btn-refresh">🔄 在庫を最新に</button>
+            </div>
+            <div class="card">
+                <h2>① Yahoo!の注文CSVを選択</h2>
+                <p style="font-size:13px; color:#666;">Yahoo!ショッピングの注文CSVを選んでください。商品名からメモリ・SSDを自動抽出して引き当てます（管理番号は使いません）。読み込むとプレビューが出ます。</p>
+                <input type="file" id="yahooFile" accept=".csv,.txt" onchange="handleCsvFile('yahoo')" style="margin-top:8px;">
+            </div>
+            <div class="card" id="yahooPreviewCard" style="display:none;">
+                <h2>② 引き当てプレビュー</h2>
+                <p style="font-size:13px; color:#666;">内容を確認して、問題なければ「この内容で在庫を引く」を押してください。</p>
+                <div id="yahooPreview"></div>
+                <button type="button" class="btn-submit" style="margin-top:12px;" onclick="applyCsv('yahoo')">この内容で在庫を引く</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="completeModal" class="modal">
+        <div class="modal-content" style="width:560px;">
+            <h3>✅ 完成在庫へ移す</h3>
+            <p id="completeModalDesc" style="font-weight:bold; color:#333;"></p>
+            <p style="font-size:13px;">未完成の残り：<span id="completeMax" style="color:#2980b9; font-weight:bold;"></span>台　／　割当合計：<span id="completeAssigned" style="font-weight:bold;">0</span>台</p>
+            <p style="font-size:12px; color:#666; margin:4px 0;">管理番号ごとに台数を割り当てます。「＋管理番号を追加」で何組でも登録できます。</p>
+            <table style="margin-top:6px;">
+                <thead><tr><th>管理番号</th><th style="width:90px;">台数</th><th style="width:50px;"></th></tr></thead>
+                <tbody id="kanriRows"></tbody>
+            </table>
+            <button type="button" onclick="addKanriRow()" class="btn-action" style="background:#2980b9; margin-top:8px;">＋ 管理番号を追加</button>
+            <div style="display:flex; gap:10px; margin-top:18px;">
+                <button type="button" onclick="confirmCompleteMove()" class="btn-submit">完成へ移す</button>
+                <button type="button" onclick="closeCompleteModal()" class="btn-close" style="margin-top:0;">キャンセル</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="specModal" class="modal">
+        <div class="modal-content">
+            <h3>🔍 詳細</h3>
+            <p><b>管理番号:</b> <span id="specKanri"></span></p>
+            <p><b>メーカー:</b> <span id="specMaker"></span></p>
+            <p><b>型番:</b> <span id="specModel"></span></p>
+            <p><b>CPU:</b> <span id="specCpu"></span></p>
+            <p><b>サイズ:</b> <span id="specSize"></span></p>
+            <button type="button" onclick="closeSpecModal()" class="btn-close">閉じる</button>
+        </div>
+    </div>
+
+    <div id="editModal" class="modal">
+        <div class="modal-content" style="width:520px;">
+            <h3>✏️ 在庫を編集</h3>
+            <div id="editFields"></div>
+            <div style="display:flex; gap:10px; margin-top:16px; align-items:center;">
+                <button type="button" onclick="saveEdit()" class="btn-submit">保存する</button>
+                <button type="button" onclick="closeEditModal()" class="btn-close" style="margin-top:0;">キャンセル</button>
+                <button type="button" onclick="deleteFromEdit()" class="btn-action" style="background:#c0392b; margin-left:auto; padding:8px 14px;">🗑 この在庫を削除</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = 'https://script.google.com/macros/s/【ここにGASのデプロイURL】/exec';
+        let ecWipData = [];   // 未完成在庫 (EcInv1_wip)
+        let ecDoneData = [];  // 完成在庫 (EcInv1_done)
+        let ecView = 'wip';   // 現在表示中: 'wip' or 'done'
+        let ecSortKeys = [];  // 多段ソート [{key:'maker', dir:1}, ...]
+        let requestsData = [];
+
+        // 現在表示中のデータ配列とシート名を返す
+        function curEcData() { return ecView === 'wip' ? ecWipData : ecDoneData; }
+        function curEcSheet() { return ecView === 'wip' ? 'EcInv1_wip' : 'EcInv1_done'; }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            const map = { 'ec-inventory':'btn-tab-1', 'ec-request':'btn-tab-2', 'csv-rakuten':'btn-tab-3', 'csv-yahoo':'btn-tab-4' };
+            const btn = document.getElementById(map[tabId]);
+            if (btn) btn.classList.add('active');
+        }
+
+        // ===== 自前サジェスト =====
+        // 候補データ（登録済みの値から収集）
+        const suggestData = { makers: [], models: [], cpus: [], memories: [], ssds: [], kanris: [] };
+        let activeSuggestInput = null;
+
+        function updateDatalists() {
+            const allItems = [...ecWipData, ...ecDoneData, ...requestsData];
+            const makers = new Set(), models = new Set(), cpus = new Set(), memories = new Set(), ssds = new Set(), kanris = new Set();
+            allItems.forEach(i => {
+                if(i.maker) makers.add(i.maker);
+                if(i.model) models.add(i.model);
+                if(i.cpu) cpus.add(i.cpu);
+                if(i.memory) memories.add(i.memory);
+                if(i.ssd) ssds.add(i.ssd);
+                if(i.kanri) kanris.add(i.kanri);
+            });
+            suggestData.makers = [...makers];
+            suggestData.models = [...models];
+            suggestData.cpus = [...cpus];
+            suggestData.memories = [...memories];
+            suggestData.ssds = [...ssds];
+            suggestData.kanris = [...kanris];
+        }
+
+        // 全入力欄で共用する候補ボックスを1つだけ body 直下に作る（入力欄のレイアウトに干渉しない）
+        let sharedSuggestBox = null;
+        let activeInput = null;
+
+        function ensureSuggestBox() {
+            if (sharedSuggestBox) return sharedSuggestBox;
+            const box = document.createElement('div');
+            box.className = 'suggest-box';
+            box.style.position = 'absolute';
+            box.style.zIndex = '2000';
+            document.body.appendChild(box);
+            sharedSuggestBox = box;
+            return box;
+        }
+
+        function closeSuggest() {
+            if (sharedSuggestBox) { sharedSuggestBox.classList.remove('open'); sharedSuggestBox.innerHTML = ''; }
+            activeInput = null;
+        }
+
+        function showSuggestFor(input) {
+            const box = ensureSuggestBox();
+            const kind = input.getAttribute('data-suggest');
+            const list = suggestData[kind] || [];
+            const q = input.value.trim().toLowerCase();
+            const matched = list.filter(v => String(v).toLowerCase().includes(q)).slice(0, 30);
+            box.innerHTML = '';
+            if (matched.length === 0) { closeSuggest(); return; }
+            matched.forEach(v => {
+                const item = document.createElement('div');
+                item.className = 'suggest-item';
+                item.textContent = v;
+                item.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    input.value = v;
+                    closeSuggest();
+                });
+                box.appendChild(item);
+            });
+            const r = input.getBoundingClientRect();
+            box.style.left = (r.left + window.scrollX) + 'px';
+            box.style.top = (r.bottom + window.scrollY) + 'px';
+            box.style.width = r.width + 'px';
+            box.classList.add('open');
+            activeInput = input;
+        }
+
+        function buildSuggest(input) {
+            input.addEventListener('input', () => showSuggestFor(input));
+            input.addEventListener('blur', () => setTimeout(closeSuggest, 150));
+        }
+
+        // ページの読み込み完了後に初期化（初回クリックを妨げない）
+        window.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('input[data-suggest]').forEach(buildSuggest);
+        });
+
+        function loadCloudData(sheetName) {
+            fetch(`${GAS_URL}?sheet=${sheetName}`)
+            .then(res => res.json())
+            .then(data => {
+                if(sheetName === 'EcInv1_wip') { ecWipData = data.filter(i => i.maker); if(ecView==='wip') renderEcInventory(); }
+                else if(sheetName === 'EcInv1_done') { ecDoneData = data.filter(i => i.maker); if(ecView==='done') renderEcInventory(); }
+                else if(sheetName === 'Requests') { requestsData = data.filter(i => i.maker); renderRequests(); }
+                updateDatalists();
+            })
+            .catch(err => console.error('同期エラー:', err));
+        }
+
+        function postCloud(sheetName, payload) {
+            payload.sheet = sheetName;
+            fetch(GAS_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(() => {
+                setTimeout(() => loadCloudData(sheetName), 1000);
+            });
+        }
+
+        function syncCloudSheet(sheetName, dataList) {
+            let headers;
+            if (sheetName === 'EcInv1_done') headers = ['category', 'maker', 'model', 'cpu', 'size', 'memory', 'ssd', 'kanri', 'count'];
+            else headers = ['category', 'maker', 'model', 'cpu', 'size', 'memory', 'ssd', 'count']; // EcInv1_wip
+            const rows = dataList.map(item => headers.map(h => item[h] !== undefined ? item[h] : ''));
+            fetch(GAS_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sheet: sheetName, action: 'sync', headers: headers, rows: rows })
+            }).then(() => setTimeout(() => loadCloudData(sheetName), 1000));
+        }
+
+        // --- EC在庫（未完成/完成 切り替え式） ---
+        function reloadEcInv() {
+            loadCloudData('EcInv1_wip');
+            loadCloudData('EcInv1_done');
+        }
+
+        function switchEcView(view) {
+            ecView = view;
+            document.getElementById('segWip').classList.toggle('active', view === 'wip');
+            document.getElementById('segDone').classList.toggle('active', view === 'done');
+            const label = view === 'wip' ? '未完成在庫' : '完成在庫';
+            document.getElementById('ecFormTitle').textContent = label;
+            document.getElementById('ecSubmitLabel').textContent = label;
+            document.getElementById('ecListTitle').textContent = (view === 'wip' ? '未完成' : '完成') + ' EC在庫一覧';
+            renderEcInventory();
+        }
+
+        function handleEcInvSubmit(e) {
+            e.preventDefault();
+            const maker = document.getElementById('ecMaker').value.trim();
+            const model = document.getElementById('ecModel').value.trim();
+            const cpu = document.getElementById('ecCpu').value.trim();
+            const size = document.getElementById('ecSize').value;
+            const memory = document.getElementById('ecMemory').value.trim();
+            const ssd = document.getElementById('ecSsd').value.trim();
+            const count = Number(document.getElementById('ecCount').value);
+            const category = document.getElementById('ecCategory').value;
+
+            const data = curEcData();
+            const sheet = curEcSheet();
+            let found = data.find(i =>
+                i.maker.trim() === maker && i.model.trim() === model && i.cpu.trim() === cpu &&
+                String(i.size || '').trim() === size &&
+                String(i.memory || '').trim() === memory && String(i.ssd || '').trim() === ssd
+            );
+            if (found) {
+                found.count = Number(found.count) + count;
+                postCloud(sheet, found);
+            } else {
+                const payload = { category, maker, model, cpu, size, memory, ssd, count };
+                data.push(payload);
+                postCloud(sheet, payload);
+            }
+            document.getElementById('ecInvForm').reset();
+            renderEcInventory();
+            alert('在庫を追加しました！');
+        }
+
+        // フィルター＋多段ソートを適用して、表示すべき行を返す（元配列のindexも保持）
+        function getVisibleEcRows() {
+            const data = curEcData();
+            const fMaker = (document.getElementById('fMaker').value || '').trim().toLowerCase();
+            const fModel = (document.getElementById('fModel').value || '').trim().toLowerCase();
+            const fCpu = (document.getElementById('fCpu').value || '').trim().toLowerCase();
+            const fSize = (document.getElementById('fSize').value || '').trim().toLowerCase();
+            const fMemory = (document.getElementById('fMemory').value || '').trim().toLowerCase();
+            const fSsd = (document.getElementById('fSsd').value || '').trim().toLowerCase();
+            const fKanri = (document.getElementById('fKanri').value || '').trim().toLowerCase();
+
+            let rows = data.map((item, index) => ({ item, index }));
+            rows = rows.filter(({item}) =>
+                String(item.maker || '').toLowerCase().includes(fMaker) &&
+                String(item.model || '').toLowerCase().includes(fModel) &&
+                String(item.cpu || '').toLowerCase().includes(fCpu) &&
+                String(item.size || '').toLowerCase().includes(fSize) &&
+                String(item.memory || '').toLowerCase().includes(fMemory) &&
+                String(item.ssd || '').toLowerCase().includes(fSsd) &&
+                String(item.kanri || '').toLowerCase().includes(fKanri)
+            );
+            if (ecSortKeys.length > 0) {
+                rows.sort((a, b) => {
+                    for (const {key, dir} of ecSortKeys) {
+                        const va = String(a.item[key] || '');
+                        const vb = String(b.item[key] || '');
+                        const cmp = va.localeCompare(vb, 'ja', { numeric: true });
+                        if (cmp !== 0) return cmp * dir;
+                    }
+                    return 0;
+                });
+            }
+            return rows;
+        }
+
+        function toggleSort(key) {
+            const existing = ecSortKeys.find(s => s.key === key);
+            if (!existing) {
+                ecSortKeys.push({ key, dir: 1 });        // 昇順で追加
+            } else if (existing.dir === 1) {
+                existing.dir = -1;                        // 降順へ
+            } else {
+                ecSortKeys = ecSortKeys.filter(s => s.key !== key); // 解除
+            }
+            renderEcInventory();
+        }
+
+        function renderSortState() {
+            const el = document.getElementById('sortState');
+            if (!el) return;
+            const label = { maker:'メーカー', model:'型番', cpu:'CPU', size:'サイズ', memory:'メモリ', ssd:'SSD', kanri:'管理番号' };
+            if (ecSortKeys.length === 0) { el.innerHTML = '<span style="color:#999;">なし</span>'; return; }
+            el.innerHTML = ecSortKeys.map((s, i) =>
+                `<span class="sort-tag">${i+1}. ${label[s.key]} ${s.dir===1?'▲':'▼'}</span>`
+            ).join('');
+        }
+
+        function clearEcFilters() {
+            ['fMaker','fModel','fCpu','fSize','fMemory','fSsd','fKanri'].forEach(id => document.getElementById(id).value = '');
+            renderEcInventory();
+        }
+
+        function renderEcHead() {
+            const head = document.getElementById('ecTableHead');
+            if (!head) return;
+            if (ecView === 'wip') {
+                head.innerHTML = `
+                    <th>区分</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('maker')">メーカー ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('model')">型番 ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('cpu')">CPU ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('size')">サイズ ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('memory')">メモリ ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('ssd')">SSD ▲▼</th>
+                    <th>在庫数</th>
+                    <th>在庫増減</th>
+                    <th>完成へ / 編集</th>`;
+            } else {
+                head.innerHTML = `
+                    <th style="cursor:pointer;" onclick="toggleSort('maker')">メーカー ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('model')">型番 ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('cpu')">CPU ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('size')">サイズ ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('memory')">メモリ ▲▼</th>
+                    <th style="cursor:pointer;" onclick="toggleSort('ssd')">SSD ▲▼</th>
+                    <th>在庫数</th>
+                    <th>編集</th>
+                    <th>在庫増減</th>
+                    <th>詳細</th>`;
+            }
+        }
+
+        function renderEcInventory() {
+            const tbody = document.getElementById('ecInvTableBody');
+            if(!tbody) return;
+            renderSortState();
+            renderEcHead();
+            tbody.innerHTML = '';
+            const rows = getVisibleEcRows();
+            const isWip = ecView === 'wip';
+
+            // 合計台数の表示（全体を基本に、絞込中は絞込表示中の数も併記）
+            const allData = curEcData();
+            const totalAll = allData.reduce((s, it) => s + (Number(it.count) || 0), 0);
+            const totalShown = rows.reduce((s, r) => s + (Number(r.item.count) || 0), 0);
+            const label = isWip ? '未完成在庫' : '完成在庫';
+            const totalEl = document.getElementById('ecTotal');
+            if (totalEl) {
+                if (totalShown === totalAll) {
+                    totalEl.textContent = `${label} 合計：${totalAll}台`;
+                } else {
+                    totalEl.textContent = `${label} 合計：${totalAll}台（絞込表示中：${totalShown}台）`;
+                }
+            }
+
+            if (isWip) {
+                rows.forEach(({item, index}) => {
+                    tbody.innerHTML += `<tr>
+                        <td>${item.category || '-'}</td>
+                        <td><b>${item.maker || '-'}</b></td>
+                        <td>${item.model || ''}</td>
+                        <td>${item.cpu || ''}</td>
+                        <td>${item.size || '-'}</td>
+                        <td>${item.memory || '-'}</td>
+                        <td>${item.ssd || '-'}</td>
+                        <td style="color:#2980b9; font-weight:bold;">${item.count || 0}台</td>
+                        <td>
+                            <button type="button" onclick="adjustEcCount(${index}, 1)" class="btn-action" style="background:#27ae60;">+1</button>
+                            <button type="button" onclick="adjustEcCount(${index}, -1)" class="btn-action" style="background:#e67e22;">-1</button>
+                        </td>
+                        <td>
+                            <button type="button" onclick="openCompleteMove(${index})" class="btn-action" style="background:#8e44ad;">完成へ</button>
+                            <button type="button" onclick="openEcEdit(${index})" class="btn-action" style="background:#16a085;">編集</button>
+                        </td>
+                    </tr>`;
+                });
+                if(rows.length === 0) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#999; padding:20px;">該当する在庫はありません</td></tr>`;
+            } else {
+                // 完成在庫：メーカー・型番・CPU・サイズ・メモリ・SSD・在庫数・詳細・増減・編集/削除
+                rows.forEach(({item, index}) => {
+                    tbody.innerHTML += `<tr>
+                        <td><b>${item.maker || '-'}</b></td>
+                        <td>${item.model || ''}</td>
+                        <td>${item.cpu || ''}</td>
+                        <td>${item.size || '-'}</td>
+                        <td>${item.memory || '-'}</td>
+                        <td>${item.ssd || '-'}</td>
+                        <td style="color:#2980b9; font-weight:bold;">${item.count || 0}台</td>
+                        <td><button type="button" onclick="openEcEdit(${index})" class="btn-action" style="background:#16a085;">編集</button></td>
+                        <td>
+                            <button type="button" onclick="adjustEcCount(${index}, 1)" class="btn-action" style="background:#27ae60;">+1</button>
+                            <button type="button" onclick="adjustEcCount(${index}, -1)" class="btn-action" style="background:#e67e22;">-1</button>
+                        </td>
+                        <td><button type="button" onclick="openSpecModal(${index})" class="btn-action" style="background:#2980b9;">詳細</button></td>
+                    </tr>`;
+                });
+                if(rows.length === 0) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#999; padding:20px;">該当する在庫はありません</td></tr>`;
+            }
+        }
+
+        // 完成在庫の詳細（メーカー/型番/CPU）モーダル
+        function openSpecModal(index) {
+            const item = ecDoneData[index];
+            document.getElementById('specKanri').textContent = item.kanri || '(未設定)';
+            document.getElementById('specMaker').textContent = item.maker || '-';
+            document.getElementById('specModel').textContent = item.model || '-';
+            document.getElementById('specCpu').textContent = item.cpu || '-';
+            document.getElementById('specSize').textContent = item.size || '-';
+            document.getElementById('specModal').classList.add('open');
+        }
+        function closeSpecModal() { document.getElementById('specModal').classList.remove('open'); }
+
+        // 在庫増減：画面は即時反映し、サーバー送信はまとめて遅延実行（連打対策）
+        const pendingSaves = {};   // key -> {sheet, item}
+        let saveTimer = null;
+
+        function scheduleSave(sheet, item) {
+            // 同一アイテムはキーでまとめる（最後の状態だけ送る）
+            const key = sheet + '|' + [item.maker, item.model, item.cpu, item.size||'', item.memory||'', item.ssd||'', item.kanri||''].join('#');
+            pendingSaves[key] = { sheet, item };
+            if (saveTimer) clearTimeout(saveTimer);
+            saveTimer = setTimeout(flushSaves, 800);
+        }
+
+        function flushSaves() {
+            const jobs = Object.values(pendingSaves);
+            Object.keys(pendingSaves).forEach(k => delete pendingSaves[k]);
+            saveTimer = null;
+            const sheets = new Set();
+            jobs.forEach(({sheet, item}) => {
+                sheets.add(sheet);
+                fetch(GAS_URL, {
+                    method: 'POST', mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...item, sheet })
+                });
+            });
+            // 全送信の後、少し待ってから対象シートを再取得
+            setTimeout(() => sheets.forEach(s => loadCloudData(s)), 1200);
+        }
+
+        function adjustEcCount(index, amount) {
+            const data = curEcData();
+            data[index].count = Math.max(0, (Number(data[index].count) || 0) + amount);
+            renderEcInventory();
+            scheduleSave(curEcSheet(), data[index]);
+        }
+
+        function deleteEcItem(index) {
+            if(!confirm('この在庫を削除しますか？')) return;
+            const data = curEcData();
+            data.splice(index, 1);
+            renderEcInventory();
+            syncCloudSheet(curEcSheet(), data);
+        }
+
+        // 編集モーダル内からの削除
+        function deleteFromEdit() {
+            if (!editContext) return;
+            if(!confirm('この在庫を削除しますか？')) return;
+            const isWip = editContext.type === 'wip';
+            const data = isWip ? ecWipData : ecDoneData;
+            const sheet = isWip ? 'EcInv1_wip' : 'EcInv1_done';
+            data.splice(editContext.index, 1);
+            syncCloudSheet(sheet, data);
+            renderEcInventory();
+            closeEditModal();
+            alert('在庫を削除しました。');
+        }
+
+        // ===== 在庫の編集（全項目） =====
+        let editContext = null;  // {view, index}
+
+        function openEcEdit(index) {
+            const isWip = ecView === 'wip';
+            const item = curEcData()[index];
+            editContext = { type: isWip ? 'wip' : 'done', index };
+            const fields = [
+                { key:'category', label:'区分', type:'select', options:['ノート','デスクトップ'] },
+                { key:'maker', label:'メーカー', type:'text' },
+                { key:'model', label:'型番', type:'text' },
+                { key:'cpu', label:'CPU', type:'text' },
+                { key:'size', label:'サイズ', type:'select', options:['A4','B5','タブレット','スマートフォン'] },
+                { key:'memory', label:'メモリ', type:'text' },
+                { key:'ssd', label:'SSD', type:'text' },
+            ];
+            if (!isWip) fields.push({ key:'kanri', label:'管理番号', type:'text' });
+            fields.push({ key:'count', label:'在庫数', type:'number' });
+            buildEditFields(fields, item);
+            document.getElementById('editModal').classList.add('open');
+        }
+
+        function buildEditFields(fields, item) {
+            const box = document.getElementById('editFields');
+            box.innerHTML = '';
+            fields.forEach(f => {
+                const val = item[f.key] !== undefined ? item[f.key] : '';
+                let inputHtml;
+                if (f.type === 'select') {
+                    inputHtml = `<select id="edit_${f.key}" style="width:100%; padding:7px; border:1px solid #ccc; border-radius:4px;">` +
+                        f.options.map(o => `<option value="${o}" ${String(val)===o?'selected':''}>${o}</option>`).join('') +
+                        `</select>`;
+                } else {
+                    inputHtml = `<input type="${f.type}" id="edit_${f.key}" value="${String(val).replace(/"/g,'&quot;')}" style="width:100%; padding:7px; border:1px solid #ccc; border-radius:4px;">`;
+                }
+                box.innerHTML += `<div style="margin-bottom:10px;"><label style="font-size:12px; font-weight:bold; color:#555; display:block; margin-bottom:3px;">${f.label}</label>${inputHtml}</div>`;
+            });
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.remove('open');
+            editContext = null;
+        }
+
+        function saveEdit() {
+            if (!editContext) return;
+            const isWip = editContext.type === 'wip';
+            const data = isWip ? ecWipData : ecDoneData;
+            const sheet = isWip ? 'EcInv1_wip' : 'EcInv1_done';
+            const idx = editContext.index;
+
+            // 新しい値を集める
+            const keys = ['category','maker','model','cpu','size','memory','ssd'];
+            if (!isWip) keys.push('kanri');
+            keys.push('count');
+            const updated = {};
+            keys.forEach(k => {
+                const el = document.getElementById('edit_' + k);
+                if (!el) return;
+                updated[k] = (k === 'count') ? Number(el.value) : el.value.trim();
+            });
+
+            // 元の行を消して、新しい内容で置き換え（キー変更による二重登録を防ぐ）
+            data.splice(idx, 1, updated);
+            // シート全体を同期（削除＋再登録を1回で反映）
+            syncCloudSheet(sheet, data);
+            renderEcInventory();
+            closeEditModal();
+            alert('在庫を更新しました。');
+        }
+
+        // 未完成 → 完成 への移動（管理番号＋台数のペアを複数登録）
+        let completeMoveIndex = null;
+
+        function openCompleteMove(index) {
+            const item = ecWipData[index];
+            const max = Number(item.count) || 0;
+            if (max <= 0) { alert('この在庫は0台です。'); return; }
+            completeMoveIndex = index;
+            document.getElementById('completeModalDesc').textContent =
+                `${item.maker} / ${item.model} / ${item.cpu} / ${item.size || '-'} / ${item.memory || '-'} / ${item.ssd || '-'}`;
+            document.getElementById('completeMax').textContent = max;
+            document.getElementById('kanriRows').innerHTML = '';
+            addKanriRow();               // 最初の1行
+            updateAssignedTotal();
+            document.getElementById('completeModal').classList.add('open');
+        }
+
+        function addKanriRow() {
+            const tbody = document.getElementById('kanriRows');
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><input type="text" class="kanri-input" data-suggest="kanris" autocomplete="off" placeholder="管理番号" style="width:100%; padding:6px; border:1px solid #ccc; border-radius:4px;"></td>
+                <td><input type="number" class="kanri-count" min="1" value="1" oninput="updateAssignedTotal()" style="width:100%; padding:6px; border:1px solid #ccc; border-radius:4px;"></td>
+                <td><button type="button" class="btn-action" style="background:#c0392b;" onclick="this.closest('tr').remove(); updateAssignedTotal();">×</button></td>`;
+            tbody.appendChild(tr);
+            // 追加した管理番号欄にサジェストを取り付け
+            const newInput = tr.querySelector('.kanri-input');
+            if (typeof buildSuggest === 'function') buildSuggest(newInput);
+        }
+
+        function updateAssignedTotal() {
+            let total = 0;
+            document.querySelectorAll('#kanriRows .kanri-count').forEach(inp => {
+                total += Number(inp.value) || 0;
+            });
+            document.getElementById('completeAssigned').textContent = total;
+        }
+
+        function closeCompleteModal() {
+            document.getElementById('completeModal').classList.remove('open');
+            completeMoveIndex = null;
+        }
+
+        function confirmCompleteMove() {
+            if (completeMoveIndex === null) return;
+            const item = ecWipData[completeMoveIndex];
+            const max = Number(item.count) || 0;
+
+            // 管理番号＋台数のペアを収集
+            const pairs = [];
+            let totalMove = 0;
+            const rows = document.querySelectorAll('#kanriRows tr');
+            for (const tr of rows) {
+                const kanri = tr.querySelector('.kanri-input').value.trim();
+                const cnt = Number(tr.querySelector('.kanri-count').value) || 0;
+                if (cnt <= 0) continue;
+                if (!kanri) { alert('管理番号が空欄の行があります。入力するか、その行を削除してください。'); return; }
+                pairs.push({ kanri, count: cnt });
+                totalMove += cnt;
+            }
+            if (pairs.length === 0) { alert('少なくとも1つの管理番号と台数を入力してください。'); return; }
+            if (totalMove > max) { alert(`割当合計（${totalMove}台）が未完成の残り（${max}台）を超えています。`); return; }
+
+            // 未完成から減算
+            item.count = max - totalMove;
+            postCloud('EcInv1_wip', item);
+
+            // 各管理番号ごとに完成在庫へ加算（同一筐体＋同一管理番号があれば加算、無ければ新規）
+            pairs.forEach(({kanri, count}) => {
+                let done = ecDoneData.find(i =>
+                    i.maker.trim() === item.maker.trim() && i.model.trim() === item.model.trim() &&
+                    i.cpu.trim() === item.cpu.trim() &&
+                    String(i.size||'').trim() === String(item.size||'').trim() &&
+                    String(i.memory||'').trim() === String(item.memory||'').trim() &&
+                    String(i.ssd||'').trim() === String(item.ssd||'').trim() &&
+                    String(i.kanri||'').trim() === kanri
+                );
+                if (done) {
+                    done.count = Number(done.count) + count;
+                    postCloud('EcInv1_done', done);
+                } else {
+                    const newDone = {
+                        category: item.category, maker: item.maker, model: item.model,
+                        cpu: item.cpu, size: item.size || '', memory: item.memory || '', ssd: item.ssd || '',
+                        kanri: kanri, count: count
+                    };
+                    ecDoneData.push(newDone);
+                    postCloud('EcInv1_done', newDone);
+                }
+            });
+
+            closeCompleteModal();
+            renderEcInventory();
+            alert(`${totalMove}台を完成在庫へ移しました（管理番号 ${pairs.length}件）。`);
+        }
+
+        // --- 依頼 ---
+        function handleRequestSubmit(e) {
+            e.preventDefault();
+            const payload = {
+                reqId: 'R' + Date.now(),
+                category: document.getElementById('reqCategory').value,
+                maker: document.getElementById('reqMaker').value.trim(),
+                model: document.getElementById('reqModel').value.trim(),
+                cpu: document.getElementById('reqCpu').value.trim(),
+                size: document.getElementById('reqSize').value,
+                memory: document.getElementById('reqMemory').value.trim(),
+                ssd: document.getElementById('reqSsd').value.trim(),
+                count: Number(document.getElementById('reqCount').value),
+                status: '作業中'
+            };
+            document.getElementById('requestForm').reset();
+            postCloud('Requests', payload);
+            alert('第二工場へ依頼を送信しました！');
+        }
+
+        function renderRequests() {
+            const tbody = document.getElementById('requestTableBody');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            requestsData.forEach((req, index) => {
+                let statusBadge = `<span style="background:#e67e22; color:white; padding:3px 8px; border-radius:4px; font-size:11px;">${req.status || '作業中'}</span>`;
+                let actionBtn = `<span style="color:#888; font-size:12px;">第二工場の作業待ち</span>`;
+
+                if(req.status === '受取待ち') {
+                    statusBadge = `<span style="background:#3498db; color:white; padding:3px 8px; border-radius:4px; font-size:11px;">受取待ち</span>`;
+                    actionBtn = `<button type="button" onclick="completeReceive(${index})" class="btn-action" style="background:#27ae60;">✨ 受取完了にする</button>`;
+                } else if(req.status === '受取完了') {
+                    statusBadge = `<span style="background:#27ae60; color:white; padding:3px 8px; border-radius:4px; font-size:11px;">完了済</span>`;
+                    actionBtn = `<span style="color:#888; font-size:12px;">処理終了</span>`;
+                }
+
+                tbody.innerHTML += `<tr>
+                    <td>${req.category || '-'}</td>
+                    <td><b>${req.maker || ''}</b> / ${req.model || ''} / ${req.cpu || ''}</td>
+                    <td>${req.size || '-'} / ${req.memory || '-'} / ${req.ssd || '-'}</td>
+                    <td style="color:#2980b9; font-weight:bold;">${req.count || 0}台</td>
+                    <td>${statusBadge}</td>
+                    <td>${actionBtn}</td>
+                </tr>`;
+            });
+            if(requestsData.length === 0) tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#999; padding:20px;">送信済みの依頼はありません</td></tr>`;
+        }
+
+        function completeReceive(index) {
+            const req = requestsData[index];
+
+            // 第二工場から受け取った分は「未完成在庫(EcInv1_wip)」へ加算する。
+            // 同一筐体(maker/model/cpu/memory/ssd が一致)があればそこにプラス、無ければ新規登録。
+            const addCount = Number(req.count) || 0;
+            let found = ecWipData.find(i =>
+                i.maker.trim() === (req.maker || '').trim() &&
+                i.model.trim() === (req.model || '').trim() &&
+                i.cpu.trim() === (req.cpu || '').trim() &&
+                String(i.size || '').trim() === String(req.size || '').trim() &&
+                String(i.memory || '').trim() === String(req.memory || '').trim() &&
+                String(i.ssd || '').trim() === String(req.ssd || '').trim()
+            );
+            if (found) {
+                found.count = Number(found.count) + addCount;
+                postCloud('EcInv1_wip', found);
+            } else {
+                const invItem = {
+                    category: req.category,
+                    maker: req.maker,
+                    model: req.model,
+                    cpu: req.cpu,
+                    size: req.size || '',
+                    memory: req.memory || '',
+                    ssd: req.ssd || '',
+                    count: addCount
+                };
+                ecWipData.push(invItem);
+                postCloud('EcInv1_wip', invItem);
+            }
+            if (ecView === 'wip') renderEcInventory();
+
+            // 依頼ステータスを受取完了に更新
+            req.status = '受取完了';
+            postCloud('Requests', req);
+            renderRequests();
+            alert(`受取を完了しました！未完成在庫に ${addCount}台 を追加しました。`);
+        }
+
+        // ===================== CSV取込・引き当てエンジン =====================
+        let csvPlan = { rakuten: null, yahoo: null };  // 引き当てプラン保持
+
+        // --- CSVパーサ（タブ優先、引用符・改行対応） ---
+        function parseCsv(text) {
+            // 区切り文字を推定（1行目にタブがあればタブ、なければカンマ）
+            const firstLine = text.slice(0, text.indexOf('\n') >= 0 ? text.indexOf('\n') : text.length);
+            const delim = firstLine.indexOf('\t') >= 0 ? '\t' : ',';
+            const rows = [];
+            let row = [], field = '', inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (inQuotes) {
+                    if (c === '"') {
+                        if (text[i+1] === '"') { field += '"'; i++; }
+                        else inQuotes = false;
+                    } else field += c;
+                } else {
+                    if (c === '"') inQuotes = true;
+                    else if (c === delim) { row.push(field); field = ''; }
+                    else if (c === '\r') { /* skip */ }
+                    else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+                    else field += c;
+                }
+            }
+            if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+            return rows;
+        }
+
+        // --- スペック抽出：文字列から数字だけ取り出す（16GB→16, SSD128GB→128） ---
+        function extractNum(str) {
+            if (!str) return null;
+            const m = String(str).match(/(\d+)\s*(gb|tb|g|t)?/i);
+            if (!m) return null;
+            let n = parseInt(m[1], 10);
+            if (m[2] && /t/i.test(m[2])) n = n * 1024; // TBはGB換算
+            return n;
+        }
+
+        // --- 楽天SKU情報 "メモリ:16GB\nストレージ:SSD128GB" からメモリ・SSDを取る ---
+        function parseRakutenSpec(skuInfo) {
+            let memory = null, ssd = null;
+            if (skuInfo) {
+                const memMatch = skuInfo.match(/メモリ[:：]?\s*([0-9]+\s*[GT]B)/i);
+                const ssdMatch = skuInfo.match(/(?:ストレージ|SSD|HDD)[:：]?\s*(?:SSD|HDD)?\s*([0-9]+\s*[GT]B)/i);
+                if (memMatch) memory = extractNum(memMatch[1]);
+                if (ssdMatch) ssd = extractNum(ssdMatch[1]);
+            }
+            return { memory, ssd };
+        }
+
+        // --- Yahoo商品名 "... メモリ8GB SSD128GB ..." からメモリ・SSDを取る ---
+        function parseYahooSpec(title) {
+            let memory = null, ssd = null;
+            if (title) {
+                const memMatch = title.match(/メモリ\s*([0-9]+\s*[GT]B)/i);
+                const ssdMatch = title.match(/(?:SSD|HDD|ストレージ)\s*([0-9]+\s*[GT]B)/i);
+                if (memMatch) memory = extractNum(memMatch[1]);
+                if (ssdMatch) ssd = extractNum(ssdMatch[1]);
+            }
+            return { memory, ssd };
+        }
+
+        // ヘッダ配列から列インデックスを名前で引く
+        function colIndex(headers, name) {
+            return headers.findIndex(h => String(h).trim() === name);
+        }
+
+        // ファイル読み込み→注文抽出→引き当てプラン作成→プレビュー表示
+        function handleCsvFile(kind) {
+            const fileInput = document.getElementById(kind === 'rakuten' ? 'rakutenFile' : 'yahooFile');
+            const file = fileInput.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const rows = parseCsv(e.target.result);
+                if (rows.length < 2) { alert('CSVにデータ行がありません。'); return; }
+                const orders = (kind === 'rakuten') ? extractRakutenOrders(rows) : extractYahooOrders(rows);
+                if (orders.length === 0) { alert('注文データを読み取れませんでした。CSVの形式をご確認ください。'); return; }
+                const plan = buildAllocationPlan(orders, kind);
+                csvPlan[kind] = plan;
+                renderCsvPreview(kind, plan);
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // 楽天：注文明細を {kanri, memory, ssd, count, title} の配列にする
+        function extractRakutenOrders(rows) {
+            const headers = rows[0];
+            const iKanri = colIndex(headers, '商品管理番号');
+            const iCount = colIndex(headers, '個数');
+            const iSku = colIndex(headers, 'SKU情報');
+            const iName = colIndex(headers, '商品名');
+            const orders = [];
+            for (let r = 1; r < rows.length; r++) {
+                const row = rows[r];
+                if (!row || row.length <= iKanri) continue;
+                const kanri = (row[iKanri] || '').trim();
+                if (!kanri) continue;
+                const count = Number(row[iCount]) || 0;
+                if (count <= 0) continue;
+                const spec = parseRakutenSpec(iSku >= 0 ? row[iSku] : '');
+                orders.push({ kanri, memory: spec.memory, ssd: spec.ssd, count, title: iName>=0?(row[iName]||''):'' });
+            }
+            return orders;
+        }
+
+        // Yahoo：注文明細を {memory, ssd, count, title} の配列にする（kanriなし）
+        function extractYahooOrders(rows) {
+            const headers = rows[0];
+            const iTitle = colIndex(headers, 'Title');
+            const iQty = colIndex(headers, 'QuantityDetail');
+            const orders = [];
+            for (let r = 1; r < rows.length; r++) {
+                const row = rows[r];
+                if (!row || iTitle < 0 || row.length <= iTitle) continue;
+                const title = (row[iTitle] || '').replace(/^L1=/, '').trim();
+                if (!title) continue;
+                let count = 1;
+                if (iQty >= 0) { const q = String(row[iQty]||'').replace(/^L1=/, '').trim(); count = Number(q) || 1; }
+                const spec = parseYahooSpec(title);
+                orders.push({ kanri: null, memory: spec.memory, ssd: spec.ssd, count, title });
+            }
+            return orders;
+        }
+
+        // 引き当てプラン作成（在庫は実際にはまだ減らさず、計画だけ作る）
+        function buildAllocationPlan(orders, kind) {
+            // 在庫のワーキングコピー（残数を計算で減らしていく）
+            const done = ecDoneData.map((it, idx) => ({ idx, it, remain: Number(it.count) || 0 }));
+            const wip  = ecWipData.map((it, idx) => ({ idx, it, remain: Number(it.count) || 0 }));
+            const plan = [];  // {order, allocations:[{source,label,take}], shortage}
+
+            orders.forEach(order => {
+                let need = order.count;
+                const allocations = [];
+
+                // 楽天のみ：kanri一致が大前提
+                if (kind === 'rakuten') {
+                    // ① 完成: kanri一致 & メモリ一致 & SSD一致
+                    need = takeFrom(done, allocations, need, d =>
+                        String(d.it.kanri||'').trim() === order.kanri &&
+                        numEq(d.it.memory, order.memory) && numEq(d.it.ssd, order.ssd), '完成');
+                    // ② 完成: kanri一致 & SSD一致（メモリ最も近い順）
+                    if (need > 0) {
+                        const cands = done.filter(d => d.remain>0 && String(d.it.kanri||'').trim()===order.kanri && numEq(d.it.ssd, order.ssd));
+                        cands.sort((a,b) => Math.abs((extractNum(a.it.memory)||0)-(order.memory||0)) - Math.abs((extractNum(b.it.memory)||0)-(order.memory||0)));
+                        for (const d of cands) { if (need<=0) break; need = takeOne(d, allocations, need, '完成'); }
+                    }
+                    // ③ 未完成: 型番は分からないのでメモリ&SSD一致で（完成品が足りない分）
+                    if (need > 0) {
+                        need = takeFrom(wip, allocations, need, w =>
+                            numEq(w.it.memory, order.memory) && numEq(w.it.ssd, order.ssd), '未完成');
+                    }
+                } else {
+                    // Yahoo：kanriなし。メモリ&SSD一致（完成→未完成）
+                    need = takeFrom(done, allocations, need, d =>
+                        numEq(d.it.memory, order.memory) && numEq(d.it.ssd, order.ssd), '完成');
+                    if (need > 0) {
+                        need = takeFrom(wip, allocations, need, w =>
+                            numEq(w.it.memory, order.memory) && numEq(w.it.ssd, order.ssd), '未完成');
+                    }
+                }
+
+                plan.push({ order, allocations, shortage: need });  // shortage>0 は④マイナス登録対象
+            });
+            return plan;
+        }
+
+        // 数字比較の一致判定（128GB と SSD128GB を一致とみなす）
+        function numEq(a, b) {
+            const na = extractNum(a), nb = (typeof b === 'number') ? b : extractNum(b);
+            if (na === null || nb === null) return false;
+            return na === nb;
+        }
+
+        // 条件に合う在庫から need 台まで引く（複数行にまたがってOK）
+        function takeFrom(pool, allocations, need, matchFn, sourceLabel) {
+            for (const p of pool) {
+                if (need <= 0) break;
+                if (p.remain > 0 && matchFn(p)) {
+                    need = takeOne(p, allocations, need, sourceLabel);
+                }
+            }
+            return need;
+        }
+        function takeOne(p, allocations, need, sourceLabel) {
+            const take = Math.min(p.remain, need);
+            if (take > 0) {
+                p.remain -= take;
+                allocations.push({
+                    source: sourceLabel, poolIdx: p.idx,
+                    label: `${p.it.kanri ? '['+p.it.kanri+'] ' : ''}${p.it.maker||''} ${p.it.model||''} ${p.it.memory||'-'}/${p.it.ssd||'-'}`,
+                    take
+                });
+                need -= take;
+            }
+            return need;
+        }
+
+        // プレビュー表示
+        function renderCsvPreview(kind, plan) {
+            const card = document.getElementById(kind === 'rakuten' ? 'rakutenPreviewCard' : 'yahooPreviewCard');
+            const box = document.getElementById(kind === 'rakuten' ? 'rakutenPreview' : 'yahooPreview');
+            card.style.display = 'block';
+            let html = '<table><thead><tr><th>注文（スペック）</th><th>数</th><th>引き当て先</th><th>不足</th></tr></thead><tbody>';
+            let totalShort = 0;
+            plan.forEach(p => {
+                const o = p.order;
+                const spec = `${o.kanri ? '['+o.kanri+'] ' : ''}メモリ${o.memory||'?'}GB / SSD${o.ssd||'?'}GB`;
+                const alloc = p.allocations.length
+                    ? p.allocations.map(a => `${a.source}: ${a.label} → ${a.take}台`).join('<br>')
+                    : '<span style="color:#c0392b;">引き当て先なし</span>';
+                const short = p.shortage > 0 ? `<span style="color:#c0392b; font-weight:bold;">${p.shortage}台</span>` : '-';
+                if (p.shortage > 0) totalShort += p.shortage;
+                html += `<tr><td>${spec}<br><span style="font-size:11px;color:#888;">${(o.title||'').slice(0,40)}</span></td><td style="text-align:center;">${o.count}</td><td style="font-size:12px;">${alloc}</td><td style="text-align:center;">${short}</td></tr>`;
+            });
+            html += '</tbody></table>';
+            if (totalShort > 0) {
+                html += `<p style="color:#c0392b; margin-top:10px;">⚠️ 引き当てできない ${totalShort}台 は、確定時に完成在庫へ「マイナス在庫」として登録されます。</p>`;
+            }
+            box.innerHTML = html;
+        }
+
+        // 確定：プランに沿って実際に在庫を減らし、不足分はマイナス登録
+        function applyCsv(kind) {
+            const plan = csvPlan[kind];
+            if (!plan) return;
+            if (!confirm('この内容で在庫を引きます。よろしいですか？')) return;
+
+            const touchedDone = new Set(), touchedWip = new Set();
+            plan.forEach(p => {
+                p.allocations.forEach(a => {
+                    if (a.source === '完成') {
+                        ecDoneData[a.poolIdx].count = Math.max(0, Number(ecDoneData[a.poolIdx].count) - a.take);
+                        touchedDone.add(a.poolIdx);
+                    } else {
+                        ecWipData[a.poolIdx].count = Math.max(0, Number(ecWipData[a.poolIdx].count) - a.take);
+                        touchedWip.add(a.poolIdx);
+                    }
+                });
+                // 不足分は完成在庫にマイナス登録
+                if (p.shortage > 0) {
+                    const o = p.order;
+                    const neg = {
+                        category: '', maker: '', model: o.title ? o.title.slice(0,30) : '', cpu: '', size: '',
+                        memory: o.memory ? o.memory+'GB' : '', ssd: o.ssd ? o.ssd+'GB' : '',
+                        kanri: o.kanri || '(CSV不足)', count: -p.shortage
+                    };
+                    ecDoneData.push(neg);
+                    postCloud('EcInv1_done', neg);
+                }
+            });
+
+            // 変更した在庫を送信
+            touchedDone.forEach(idx => postCloud('EcInv1_done', ecDoneData[idx]));
+            touchedWip.forEach(idx => postCloud('EcInv1_wip', ecWipData[idx]));
+
+            renderEcInventory();
+            csvPlan[kind] = null;
+            document.getElementById(kind === 'rakuten' ? 'rakutenPreviewCard' : 'yahooPreviewCard').style.display = 'none';
+            document.getElementById(kind === 'rakuten' ? 'rakutenFile' : 'yahooFile').value = '';
+            alert('在庫の引き当てを反映しました。完成在庫タブでご確認ください。');
+        }
+
+        // 初期ロード
+        loadCloudData('EcInv1_wip');
+        loadCloudData('EcInv1_done');
+        loadCloudData('Requests');
+        renderEcInventory();  // データ取得前でも合計欄（0台）を先に描画
+    </script>
+</body>
+</html>

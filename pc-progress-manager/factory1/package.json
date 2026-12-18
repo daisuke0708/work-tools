@@ -1,0 +1,16 @@
+{
+  "name": "pc-progress-manager",
+  "version": "1.0.0",
+  "description": "PC納品進捗管理システム",
+  "main": "main.js",
+  "scripts": {
+    "start": "node server.js",
+    "electron": "electron ."
+  },
+  "dependencies": {
+    "express": "^4.22.2"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0"
+  }
+}
