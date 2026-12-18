@@ -1,0 +1,5 @@
+*.img
+_upd/
+_tmp_deploy/
+kensa-bin*
+*.pdf

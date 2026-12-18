@@ -9,6 +9,8 @@
 | [shukka-tool](shukka-tool/) | 出荷連絡ジェネレーター | kintoneの出荷・サポート案件から納品内訳・付属品・住所・納品日を自動で埋め、納品書PDFと佐川の送り状番号を取り込んでChatworkへ出荷連絡を送る。自社ECの注文CSVから佐川取込CSVも作成する |
 | [shukka-mae-check](shukka-mae-check/) | 出荷前チェック | 案件条件をGitHub（pc-cases）に登録し、検査USBで対象PCのCPU・メモリ・SSD・OS・Office等を照合判定する。ノート版／デスクトップ版、kintone案件管理からの取り込み、旧・起動USB版の記録を含む |
 
+| [kensa](kensa/) | 検査ツール | 起動USBで中古PCを検査し、検査表を印刷する。EC・業販・第一工場・デスクトップなど用途別イメージ、SMART読み取り、時刻補正、統合印刷スクリプトを含む |
+
 ## 運用ルール
 
 - 認証情報（トークン・パスワード）を含む設定ファイルは登録しない。雛形（config.example.json）のみ置く
