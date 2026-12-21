@@ -1,1 +1,69 @@
-{"backupDir":"%USERPROFILE%\\work-tools-backup","comment":"同期対象の定義。source はリポジトリ内の相対パス、destCandidates はコピー先候補（%DESKTOP% と %USERPROFILE% が使える）。候補が無ければデスクトップ内を同名で探し、1つだけ見つかればそこへ、複数あれば止めて表示、無ければリポジトリ内のものをそのまま使う案内を出す。","commentExclude":"設定・データ保護のため上書きしないファイル名とパターン。拡張機能の manifest.json は動作に必要なため除外しない。","excludeDirs":["__pycache__","node_modules",".git","tests"],"excludeNames":["config.json","ec_state.json","ec_orders.json","settings.json","data.json",".env"],"excludePatterns":["*_state.json","*.local.json","credentials*","*secret*","*.token","*.key","*.pem","*.db","*.sqlite","*.sqlite3","*.log"],"repoDir":"%USERPROFILE%\\work-tools","repoUrl":"https://github.com/daisuke0708/work-tools.git","targets":[{"destCandidates":["%DESKTOP%\\auction-tool\\auction_bid_app.html","%DESKTOP%\\auction_bid_app.html"],"source":"auction-tool/auction_bid_app.html","type":"file"},{"destCandidates":["%DESKTOP%\\shukka-tool\\app.py"],"source":"shukka-tool/app.py","type":"file"},{"destCandidates":["%DESKTOP%\\shukka-tool\\index.html"],"source":"shukka-tool/index.html","type":"file"},{"destCandidates":["%DESKTOP%\\joa-bid-extension","%DESKTOP%\\auction-tool\\joa-bid-extension"],"source":"auction-tool/joa-bid-extension","type":"directory"}]}
+{
+  "backupDir": "%USERPROFILE%\\work-tools-backup",
+  "comment": "同期対象の定義。source はリポジトリ内の相対パス、destCandidates はコピー先候補（%DESKTOP% と %USERPROFILE% が使える）。候補が無ければデスクトップ内を同名で探し、1つだけ見つかればそこへ、複数あれば止めて表示、無ければリポジトリ内のものをそのまま使う案内を出す。",
+  "commentExclude": "設定・データ保護のため上書きしないファイル名とパターン。拡張機能の manifest.json は動作に必要なため除外しない。",
+  "excludeDirs": [
+    "__pycache__",
+    "node_modules",
+    ".git",
+    "tests"
+  ],
+  "excludeNames": [
+    "config.json",
+    "ec_state.json",
+    "ec_orders.json",
+    "settings.json",
+    "data.json",
+    ".env"
+  ],
+  "excludePatterns": [
+    "*_state.json",
+    "*.local.json",
+    "credentials*",
+    "*secret*",
+    "*.token",
+    "*.key",
+    "*.pem",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "*.log"
+  ],
+  "repoDir": "%USERPROFILE%\\work-tools",
+  "repoUrl": "https://github.com/daisuke0708/work-tools.git",
+  "targets": [
+    {
+      "destCandidates": [
+        "%DESKTOP%\\オークションツール\\auction_bid_app.html",
+        "%DESKTOP%\\auction-tool\\auction_bid_app.html",
+        "%DESKTOP%\\auction_bid_app.html"
+      ],
+      "source": "auction-tool/auction_bid_app.html",
+      "type": "file"
+    },
+    {
+      "destCandidates": [
+        "%DESKTOP%\\shukka-tool\\shukka-tool\\app.py",
+        "%DESKTOP%\\shukka-tool\\app.py"
+      ],
+      "source": "shukka-tool/app.py",
+      "type": "file"
+    },
+    {
+      "destCandidates": [
+        "%DESKTOP%\\shukka-tool\\shukka-tool\\index.html",
+        "%DESKTOP%\\shukka-tool\\index.html"
+      ],
+      "source": "shukka-tool/index.html",
+      "type": "file"
+    },
+    {
+      "destCandidates": [
+        "%DESKTOP%\\joa-bid-extension",
+        "%DESKTOP%\\auction-tool\\joa-bid-extension"
+      ],
+      "source": "auction-tool/joa-bid-extension",
+      "type": "directory"
+    }
+  ]
+}

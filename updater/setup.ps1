@@ -87,14 +87,33 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
     -MultipleInstances IgnoreNew
 
-$triggerLogon = New-ScheduledTaskTrigger -AtLogOn
+$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$triggerLogon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $triggerLogon.Delay = 'PT2M'
-Register-ScheduledTask -TaskName $TaskLogon -Action $action -Trigger $triggerLogon `
-    -Settings $settings -Description 'work-tools を GitHub から自動更新（ログオン時、画面なし）' -Force | Out-Null
-
-$triggerDaily = New-ScheduledTaskTrigger -Daily -At '08:00'
-Register-ScheduledTask -TaskName $TaskDaily -Action $action -Trigger $triggerDaily `
-    -Settings $settings -Description 'work-tools を GitHub から自動更新（毎日8時、画面なし）' -Force | Out-Null
+$registered = $true
+try {
+    Register-ScheduledTask -TaskName $TaskLogon -Action $action -Trigger $triggerLogon `
+        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（ログオン時、画面なし）' -Force -ErrorAction Stop | Out-Null
+    $triggerDaily = New-ScheduledTaskTrigger -Daily -At '08:00'
+    Register-ScheduledTask -TaskName $TaskDaily -Action $action -Trigger $triggerDaily `
+        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（毎日8時、画面なし）' -Force -ErrorAction Stop | Out-Null
+} catch {
+    Write-Host "タスクスケジューラへの登録でエラーになりました: $($_.Exception.Message)"
+    Write-Host 'schtasks.exe で登録し直します。'
+    $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`"$repoUpdater\`" -Quiet"
+    schtasks.exe /Create /TN $TaskLogon /TR $cmd /SC ONLOGON /DELAY 0002:00 /F | Out-Host
+    $ok1 = ($LASTEXITCODE -eq 0)
+    schtasks.exe /Create /TN $TaskDaily /TR $cmd /SC DAILY /ST 08:00 /F | Out-Host
+    $ok2 = ($LASTEXITCODE -eq 0)
+    $registered = ($ok1 -and $ok2)
+    if (-not $registered) {
+        Write-Host ''
+        Write-Host '自動更新の登録ができませんでした。'
+        Write-Host 'setup.bat を右クリックして「管理者として実行」で、もう一度試してください。'
+        Write-Host '（ツールの取得と初回更新自体は終わっています）'
+        exit 1
+    }
+}
 
 Write-Host ''
 Write-Host '=== セットアップ完了 ==='
