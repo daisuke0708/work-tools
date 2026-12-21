@@ -7,6 +7,20 @@
   var STORAGE_KEY = "joaBidJob";
 
   function $(id) { return document.getElementById(id); }
+
+  // バージョン表示（更新が反映されたか確認できるように）
+  try {
+    var v = chrome.runtime.getManifest().version;
+    var showVersion = function () {
+      var el = $("version");
+      if (el) el.textContent = "v" + v;
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", showVersion);
+    } else {
+      showVersion();
+    }
+  } catch (e) { /* テスト環境等では表示しない */ }
   function yen(n) { return n.toLocaleString() + "円"; }
 
   // ---- ファイル読み込み（UTF-8 / Shift_JIS 両対応）----
