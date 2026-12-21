@@ -63,7 +63,9 @@
     {
       "destCandidates": [
         "%DESKTOP%\\joa-bid-extension",
-        "%DESKTOP%\\auction-tool\\joa-bid-extension"
+        "%DESKTOP%\\auction-tool\\joa-bid-extension",
+        "%USERPROFILE%\\Downloads\\joa-bid-extension\\joa-bid-extension",
+        "%USERPROFILE%\\Downloads\\joa-bid-extension"
       ],
       "source": "auction-tool/joa-bid-extension",
       "type": "directory"
