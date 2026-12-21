@@ -35,6 +35,7 @@
     {
       "destCandidates": [
         "%DESKTOP%\\オークションツール\\auction_bid_app.html",
+        "%DESKTOP%\\仕分けツール\\auction_bid_app.html",
         "%DESKTOP%\\auction-tool\\auction_bid_app.html",
         "%DESKTOP%\\auction_bid_app.html"
       ],
