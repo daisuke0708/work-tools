@@ -16,6 +16,7 @@
 |---|---|
 | `auction_bid_app.html` | 本体（単体HTML、SheetJS同梱） |
 | `nyuka_schedule.gs` | 入荷スケジュール書き込み用Apps Script。スプレッドシート側に貼り付けて使う |
+| `joa-bid-extension/` | JOA予約自動入力（Chrome拡張機能）。予約一括登録が使えないとき用に、一括登録用CSVを読み込ませて下見検索画面で1件ずつ予約登録する。詳細は同フォルダのREADME参照 |
 
 ## 使い方
 

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>JOA予約自動入力</title>
+<style>
+  body { font-family: sans-serif; width: 460px; margin: 12px; font-size: 13px; color: #111; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 14px 0 6px; border-top: 1px solid #ddd; padding-top: 10px; }
+  .note { color: #555; font-size: 12px; line-height: 1.5; }
+  #drop { border: 2px dashed #9ca3af; border-radius: 8px; padding: 16px; text-align: center; color: #374151; }
+  #drop.over { border-color: #2563eb; background: #eff6ff; }
+  textarea { width: 100%; height: 70px; box-sizing: border-box; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  th, td { border: 1px solid #d1d5db; padding: 3px 6px; text-align: right; }
+  th { background: #f3f4f6; }
+  td:first-child, th:first-child { text-align: left; }
+  .errors { color: #b91c1c; white-space: pre-wrap; margin-top: 6px; }
+  .warn { color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+  button { padding: 6px 14px; cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  #startBtn { background: #2563eb; color: #fff; border: none; border-radius: 6px; font-weight: bold; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  select { max-width: 180px; }
+  #progress { white-space: pre-wrap; background: #f9fafb; border: 1px solid #e5e7eb; padding: 8px; border-radius: 6px; min-height: 40px; }
+  .total { font-weight: bold; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>JOA予約自動入力</h1>
+<p class="note">予約一括登録が使えないとき用です。一括登録用CSV（または出品番号と金額の入ったCSV）を読み込ませると、下見検索画面で1件ずつ予約登録します。</p>
+
+<h2>1. CSVファイルを選ぶ</h2>
+<div id="drop">ここにCSVファイルをドラッグ＆ドロップ<br>または <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></div>
+<p class="note">文字コードはUTF-8 / Shift_JIS どちらでも読み取ります。Excelファイル（.xlsx）はCSVで保存し直すか、下の貼り付け欄へコピー＆ペーストしてください。</p>
+
+<div id="colPicker" style="display:none">
+  <div class="row">
+    <label>出品番号の列 <select id="noCol"></select></label>
+    <label>金額の列 <select id="amountCol"></select></label>
+    <label><input type="checkbox" id="hasHeader"> 1行目は見出し</label>
+  </div>
+</div>
+
+<h2>補助: 貼り付け入力</h2>
+<textarea id="paste" placeholder="3661 54000&#10;No.3663 84,000円"></textarea>
+<div class="row"><button id="parsePasteBtn">貼り付け内容を読み取る</button></div>
+
+<h2>2. 確認</h2>
+<div id="confirmArea"><p class="note">CSVを選ぶと、ここに確認一覧が出ます。</p></div>
+<div class="errors" id="errors"></div>
+<label class="row" id="ackRow" style="display:none">
+  <input type="checkbox" id="ack"> 上の件数・金額・入力値を確認しました
+</label>
+<div class="row">
+  <button id="startBtn" disabled>予約登録を開始</button>
+  <span class="note">JOAの下見検索画面を開いた状態で押してください。</span>
+</div>
+
+<h2>3. 進捗・結果</h2>
+<div id="progress">まだ実行していません。</div>
+<div class="row">
+  <button id="resumeBtn" style="display:none">続きから再開</button>
+  <button id="stopBtn" style="display:none">停止</button>
+  <button id="copyBtn">結果をコピー</button>
+  <button id="clearBtn">結果を消す</button>
+</div>
+
+<script src="parse.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
