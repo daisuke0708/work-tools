@@ -177,6 +177,21 @@
     location.href = url;
   }
 
+  function countResults(job) {
+    var done = 0, failed = 0;
+    job.items.forEach(function (it) {
+      var r = job.results[it.no];
+      if (r && r.status === "done") done++;
+      else if (r && r.status === "failed") failed++;
+    });
+    return { done: done, failed: failed, pending: job.items.length - done - failed };
+  }
+
+  function summaryText(job) {
+    var c = countResults(job);
+    return "○" + c.done + "件完了／×" + c.failed + "件エラー／未処理" + c.pending + "件";
+  }
+
   var overlay = null;
   function showOverlay(job, message) {
     if (typeof document === "undefined" || !document.body) return;
@@ -189,9 +204,7 @@
         "font-family:sans-serif;max-width:340px;box-shadow:0 4px 16px rgba(0,0,0,.35)";
       document.body.appendChild(overlay);
     }
-    var done = job.items.filter(function (it) {
-      return job.results[it.no] && job.results[it.no].status === "done";
-    }).length;
+    var counts = countResults(job);
     var current = job.items[job.index];
     overlay.innerHTML = "";
     var title = document.createElement("div");
@@ -199,11 +212,22 @@
     title.style.fontWeight = "bold";
     var body = document.createElement("div");
     body.style.margin = "6px 0";
+    body.style.whiteSpace = "pre-line";
     body.textContent = message ||
-      (done + " / " + job.items.length + " 件完了" +
-        (current ? "（現在: No." + current.no + "）" : ""));
+      (summaryText(job) +
+        (current && job.status === "running" ? "\n現在: No." + current.no : ""));
     overlay.appendChild(title);
     overlay.appendChild(body);
+    if (counts.failed > 0 && job.status !== "running") {
+      var errList = document.createElement("div");
+      errList.style.cssText = "margin:6px 0;font-size:12px;white-space:pre-line";
+      errList.textContent = job.items.filter(function (it) {
+        return job.results[it.no] && job.results[it.no].status === "failed";
+      }).map(function (it) {
+        return "× No." + it.no + " " + job.results[it.no].msg;
+      }).join("\n");
+      overlay.appendChild(errList);
+    }
     if (job.status === "running") {
       var stopBtn = document.createElement("button");
       stopBtn.textContent = "停止";
@@ -221,23 +245,42 @@
     overlay.appendChild(closeBtn);
   }
 
-  function fail(job, item, reason) {
+  // 開いたままのモーダルを閉じる（エラー件の次へ進む前に画面を戻す）
+  function closeModal() {
+    var modal = findModal();
+    if (!modal) return Promise.resolve();
+    var btn = findButton(modal, "閉じる") || findButton(document, "閉じる") ||
+      findButton(modal, "Close") || findButton(document, "Close");
+    if (btn) btn.click();
+    return waitFor(function () { return findModal() ? null : true; }, 2000)
+      .then(function () { return null; });
+  }
+
+  // 1件単位のエラー: その件だけ×として記録し、次の件へ進む（全体は止めない）。
+  // 番号不一致・反映未確認など二重登録の恐れがある件も、ここで確定させて
+  // 再試行しない（indexを進めるので「続きから再開」でもやり直さない）。
+  function recordError(job, item, reason) {
     job.results[item.no] = { status: "failed", msg: reason };
-    job.status = "stopped";
-    job.stopReason = "No." + item.no + ": " + reason;
-    return storageSet(job).then(function () {
-      showOverlay(job, "停止: " + job.stopReason);
-      return job;
+    job.index++;
+    job.navigatedFor = null;
+    // この件の登録中フラグは解除する。次件の登録で上書きされるまで
+    // 残すと、再読み込み時に別件と取り違える恐れがあるため。
+    // 反映未確認の件自体は index が進んでいるので再登録されない。
+    if (job.submitting === item.no) job.submitting = null;
+    return closeModal().then(function () {
+      return storageSet(job);
+    }).then(function () {
+      showOverlay(job);
+      return "failed";
     });
   }
 
-  // 1件処理。戻り値: 'done' | 'navigating' | 'stopped'
+  // 1件処理。戻り値: 'done' | 'failed'（その件だけエラー、次へ進む） | 'navigating'
   function processItem(job, item) {
     var row = findRow(item.no);
     if (!row) {
       if (job.navigatedFor === item.no) {
-        return fail(job, item, "リストに見つかりません（絞り込み後も無し）")
-          .then(function () { return "stopped"; });
+        return recordError(job, item, "リストに見つかりません（絞り込み後も無し）");
       }
       job.navigatedFor = item.no;
       return storageSet(job).then(function () {
@@ -260,41 +303,34 @@
         job.submitting = null;
         return storageSet(job).then(function () { return "done"; });
       }
-      return fail(job, item, "すでに予約済みのため停止しました（上書きしません）")
-        .then(function () { return "stopped"; });
+      return recordError(job, item, "すでに予約済みのため登録しませんでした（上書きしません）");
     }
     var reserveBtn = findButton(row, "予約");
     if (!reserveBtn) {
-      return fail(job, item, "「予約」ボタンが見つかりません")
-        .then(function () { return "stopped"; });
+      return recordError(job, item, "「予約」ボタンが見つかりません");
     }
     reserveBtn.click();
 
     return waitFor(findModal, MODAL_TIMEOUT_MS).then(function (modal) {
       if (!modal) {
-        return fail(job, item, "予約モーダルが開きませんでした")
-          .then(function () { return "stopped"; });
+        return recordError(job, item, "予約モーダルが開きませんでした");
       }
       var modalNo = modalItemNo(modal);
       if (modalNo !== item.no) {
-        return fail(job, item,
-          "モーダルの出品番号が一致しません（モーダル: " + modalNo + " / 対象: " + item.no + "）")
-          .then(function () { return "stopped"; });
+        return recordError(job, item,
+          "モーダルの出品番号が一致しません（モーダル: " + modalNo + " / 対象: " + item.no + "）");
       }
       var priceInput = findPriceInput(modal);
       if (!priceInput) {
-        return fail(job, item, "予約価格の入力欄が見つかりません")
-          .then(function () { return "stopped"; });
+        return recordError(job, item, "予約価格の入力欄が見つかりません");
       }
       setInputValue(priceInput, String(item.thousand));
       if (String(priceInput.value) !== String(item.thousand)) {
-        return fail(job, item, "予約価格の入力が反映されませんでした")
-          .then(function () { return "stopped"; });
+        return recordError(job, item, "予約価格の入力が反映されませんでした");
       }
       var submitBtn = findButton(modal, "予約登録") || findButton(document, "予約登録");
       if (!submitBtn) {
-        return fail(job, item, "「予約登録」ボタンが見つかりません")
-          .then(function () { return "stopped"; });
+        return recordError(job, item, "「予約登録」ボタンが見つかりません");
       }
       // 登録でページが再読み込みされる場合に備え、クリック前に
       // 「この件を登録中」であることを保存してから押す
@@ -311,18 +347,16 @@
         return null;
       }, CLOSE_TIMEOUT_MS).then(function (ok) {
         if (!ok) {
-          return fail(job, item,
-            "登録後の反映が確認できませんでした（確認ダイアログが出ていないか画面を確認してください）")
-            .then(function () { return "stopped"; });
+          return recordError(job, item,
+            "登録後の反映が確認できませんでした（確認ダイアログが出ていないか画面を確認してください）");
         }
         // モーダルが閉じても取消が有効にならない場合は反映未確認として止める
         // （少し待ってから判定。行が再描画される場合があるため）
         return sleep(600).then(function () {
           var r2 = findRow(item.no);
           if (r2 && !isAlreadyReserved(r2) && !findModal()) {
-            return fail(job, item,
-              "登録後に予約状態（取消ボタン有効）が確認できませんでした")
-              .then(function () { return "stopped"; });
+            return recordError(job, item,
+              "登録後に予約状態（取消ボタン有効）が確認できませんでした");
           }
           job.results[item.no] = {
             status: "done",
@@ -348,22 +382,33 @@
           job.status = "stopped";
           job.stopReason = "ユーザー操作で停止しました";
           return storageSet(job).then(function () {
-            showOverlay(job, "停止しました。再開はポップアップからできます。");
+            showOverlay(job, "停止しました。再開はポップアップからできます。\n" + summaryText(job));
             return job;
           });
         }
+        // すでに結果が付いている件（完了／エラー）はやり直さない
+        while (job.index < job.items.length &&
+               job.results[job.items[job.index].no]) {
+          job.index++;
+        }
         if (job.index >= job.items.length) {
           job.status = "done";
+          job.stopReason = null;
+          if (job.submitting != null &&
+              job.results[job.submitting]) job.submitting = null;
           return storageSet(job).then(function () {
-            showOverlay(job, "全" + job.items.length + "件の予約登録が完了しました。");
+            showOverlay(job, "処理が終わりました。\n" + summaryText(job));
             return job;
           });
         }
         var item = job.items[job.index];
         showOverlay(job);
         return processItem(job, item).then(function (result) {
-          if (result === "done") return sleep(DELAY_MS).then(step);
-          return job; // navigating / stopped
+          // 1件エラーでも全体は止めず、次の件へ進む
+          if (result === "done" || result === "failed") {
+            return sleep(DELAY_MS).then(step);
+          }
+          return job; // navigating（遷移後に自動再開）
         });
       });
     }
@@ -403,11 +448,15 @@
       } else if (msg && msg.type === "joa-resume") {
         storageGet().then(function (job) {
           if (job) {
-            // 失敗した件からやり直す
-            var item = job.items[job.index];
-            if (item && job.results[item.no] &&
-                job.results[item.no].status === "failed") {
-              delete job.results[item.no];
+            // 未処理の件から続ける。エラーになった件は再試行しない
+            // （番号不一致・反映未確認の件を二重登録しないため）。
+            // 旧版で「失敗した件」で止まっていた場合も、その件は飛ばして次へ進む。
+            while (job.index < job.items.length &&
+                   job.results[job.items[job.index].no]) {
+              job.index++;
+            }
+            if (job.submitting != null && job.results[job.submitting]) {
+              job.submitting = null;
             }
             job.navigatedFor = null;
             runJob(job);

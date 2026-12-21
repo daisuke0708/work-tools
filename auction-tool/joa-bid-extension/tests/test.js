@@ -164,7 +164,7 @@ async function main() {
       !!row && row.textContent.includes("3661") && !row.querySelector('a[href*="dexhno=36610"]'));
   }
 
-  // 異常: すでに予約済み → 停止し、後続を処理しない
+  // 異常: 1件目がすでに予約済み → その件だけ×にして2件目を登録する
   {
     const dom = mockPage([{ no: 3661, reserved: 50 }, { no: 3663 }]);
     const core = dom.window.JoaCore;
@@ -174,12 +174,15 @@ async function main() {
     };
     await core.storageSet(job);
     await core.runJob(job);
-    eq("予約済み: 停止", job.status, "stopped");
-    eq("予約済み: 登録なし", dom.window.__registered, []);
-    check("予約済み: 理由あり", /予約済み/.test(job.stopReason || ""));
+    eq("予約済み: 全体は完了まで進む", job.status, "done");
+    eq("予約済み: 1件目は×", job.results[3661] && job.results[3661].status, "failed");
+    check("予約済み: 理由あり", /予約済み/.test(job.results[3661].msg || ""));
+    eq("予約済み: 2件目は登録される", dom.window.__registered,
+      [{ no: 3663, price: "84" }]);
+    eq("予約済み: 2件目は○", job.results[3663] && job.results[3663].status, "done");
   }
 
-  // 異常: モーダルの番号不一致 → 入力せず停止
+  // 異常: モーダルの番号不一致 → 入力せず、その件だけ×
   {
     const dom = mockPage([{ no: 3661 }], { modalNoOverride: true });
     const core = dom.window.JoaCore;
@@ -189,11 +192,12 @@ async function main() {
     };
     await core.storageSet(job);
     await core.runJob(job);
-    eq("番号不一致: 停止", job.status, "stopped");
+    eq("番号不一致: 全体は完了まで進む", job.status, "done");
+    eq("番号不一致: その件は×", job.results[3661] && job.results[3661].status, "failed");
     eq("番号不一致: 登録なし", dom.window.__registered, []);
   }
 
-  // 異常: 登録後に反映されない → 停止
+  // 異常: 登録後に反映されない → その件だけ×にして次へ進む（再試行しない）
   {
     const dom = mockPage([{ no: 3661 }, { no: 3663 }], { neverReflect: true });
     const core = dom.window.JoaCore;
@@ -203,12 +207,14 @@ async function main() {
     };
     await core.storageSet(job);
     await core.runJob(job);
-    eq("反映なし: 停止", job.status, "stopped");
-    check("反映なし: 理由あり", /確認できません/.test(job.stopReason || ""));
-    eq("反映なし: 1件目で止まる", dom.window.__registered.length, 1);
+    eq("反映なし: 全体は完了まで進む", job.status, "done");
+    eq("反映なし: 1件目は×", job.results[3661] && job.results[3661].status, "failed");
+    check("反映なし: 理由あり", /確認できません/.test(job.results[3661].msg || ""));
+    eq("反映なし: 2件目も処理される", dom.window.__registered.length, 2);
+    eq("反映なし: submitting解除", job.submitting, null);
   }
 
-  // 異常: 行が無い（絞り込み後も無い想定 navigatedFor 済み）→ 停止
+  // 異常: 行が無い（絞り込み後も無い想定 navigatedFor 済み）→ その件だけ×
   {
     const dom = mockPage([{ no: 3661 }]);
     const core = dom.window.JoaCore;
@@ -218,8 +224,26 @@ async function main() {
     };
     await core.storageSet(job);
     await core.runJob(job);
-    eq("行なし: 停止", job.status, "stopped");
-    check("行なし: 理由あり", /見つかりません/.test(job.stopReason || ""));
+    eq("行なし: 全体は完了まで進む", job.status, "done");
+    eq("行なし: その件は×", job.results[9999] && job.results[9999].status, "failed");
+    check("行なし: 理由あり", /見つかりません/.test(job.results[9999].msg || ""));
+  }
+
+  // 異常: 1件目が見つからない → ×にして2件目を登録する
+  {
+    const dom = mockPage([{ no: 3663 }]);
+    const core = dom.window.JoaCore;
+    const job = {
+      items: [{ no: 9999, yen: 10000, thousand: 10 }, { no: 3663, yen: 84000, thousand: 84 }],
+      index: 0, results: {}, status: "running", navigatedFor: 9999,
+    };
+    await core.storageSet(job);
+    await core.runJob(job);
+    eq("行なし→次へ: 全体は完了まで進む", job.status, "done");
+    eq("行なし→次へ: 1件目は×", job.results[9999] && job.results[9999].status, "failed");
+    eq("行なし→次へ: 2件目は登録される", dom.window.__registered,
+      [{ no: 3663, price: "84" }]);
+    eq("行なし→次へ: 2件目は○", job.results[3663] && job.results[3663].status, "done");
   }
 
   // 再開: 登録クリックで再読み込みされた想定

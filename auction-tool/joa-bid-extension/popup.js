@@ -161,10 +161,11 @@
       if (r && r.status === "failed") { failed++; return "× No." + it.no + " " + yen(it.yen) + " " + r.msg; }
       return "・ No." + it.no + " " + yen(it.yen) + " 未処理";
     });
-    var head = done + " / " + job.items.length + " 件完了";
+    var pending = job.items.length - done - failed;
+    var head = "○" + done + "件完了／×" + failed + "件エラー／未処理" + pending + "件";
     if (job.status === "running") head += "（実行中…）";
     if (job.status === "stopped") head += "（停止: " + (job.stopReason || "") + "）";
-    if (job.status === "done") head += "（全件完了）";
+    if (job.status === "done") head += failed ? "（処理終了・エラーあり）" : "（全件完了）";
     el.textContent = head + "\n" + lines.join("\n");
     $("resumeBtn").style.display = job.status === "stopped" ? "" : "none";
     $("stopBtn").style.display = job.status === "running" ? "" : "none";
