@@ -21,6 +21,50 @@
       showVersion();
     }
   } catch (e) { /* テスト環境等では表示しない */ }
+
+  // ---- 自己再読み込み（自動更新の反映）----
+  // ディスク上の version.json が manifest より新しければ、自分で
+  // 再読み込みする（ポップアップは閉じるので、開き直すと新しい版）。
+  // 実行中ジョブがある間は見送る。失敗時は何もしない。
+  function compareVersion(a, b) {
+    var pa = String(a || "").split("."), pb = String(b || "").split(".");
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var na = parseInt(pa[i], 10) || 0, nb = parseInt(pb[i], 10) || 0;
+      if (na !== nb) return na < nb ? -1 : 1;
+    }
+    return 0;
+  }
+  function checkForUpdate() {
+    var current;
+    try { current = chrome.runtime.getManifest().version; }
+    catch (e) { return; }
+    fetch(chrome.runtime.getURL("version.json") + "?t=" + Date.now(),
+          { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.version || compareVersion(j.version, current) <= 0) return;
+        try {
+          var last = window.sessionStorage.getItem("joaSelfReload");
+          if (last) {
+            var parts = String(last).split("@");
+            if (parts[0] === j.version &&
+                Date.now() - (parseInt(parts[1], 10) || 0) < 5 * 60 * 1000) return;
+          }
+        } catch (e) {}
+        chrome.storage.local.get(STORAGE_KEY, function (data) {
+          var job = data && data[STORAGE_KEY];
+          if (job && job.status === "running") return;
+          try {
+            window.sessionStorage.setItem(
+              "joaSelfReload", j.version + "@" + Date.now());
+          } catch (e) {}
+          chrome.runtime.reload();
+        });
+      })
+      .catch(function () { /* 失敗時は従来動作のまま */ });
+  }
+  checkForUpdate();
+
   function yen(n) { return n.toLocaleString() + "円"; }
 
   // ---- ファイル読み込み（UTF-8 / Shift_JIS 両対応）----

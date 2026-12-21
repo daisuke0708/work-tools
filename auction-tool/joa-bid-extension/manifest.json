@@ -1,1 +1,35 @@
-{"action":{"default_popup":"popup.html","default_title":"JOA予約自動入力"},"content_scripts":[{"js":["content.js"],"matches":["https://joac.jupiter.ac/*"],"run_at":"document_idle"}],"description":"JOAオークション（joac.jupiter.ac）の下見検索で、CSV等の一覧をもとに出品1件ずつの予約登録を自動入力します。予約一括登録が使えないとき用です。","manifest_version":3,"name":"JOA予約自動入力","permissions":["storage","activeTab"],"version":"1.1"}
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "JOA予約自動入力"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "https://joac.jupiter.ac/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "JOAオークション（joac.jupiter.ac）の下見検索で、CSV等の一覧をもとに出品1件ずつの予約登録を自動入力します。予約一括登録が使えないとき用です。",
+  "manifest_version": 3,
+  "name": "JOA予約自動入力",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "version": "1.2",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "version.json"
+      ],
+      "matches": [
+        "https://joac.jupiter.ac/*"
+      ]
+    }
+  ]
+}

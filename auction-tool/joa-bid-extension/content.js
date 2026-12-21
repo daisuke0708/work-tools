@@ -243,6 +243,81 @@
     });
   }
 
+
+  // ---- 自己再読み込み（自動更新の反映）----
+  // 自動更新でファイルが新しくなっても、Chromeは拡張機能を再読み込み
+  // するまで古い版を使い続ける。ディスク上の version.json が manifest
+  // より新しければ、自分で再読み込みして反映する。
+  // 実行中ジョブがある間は見送る（登録の途中で止めないため）。
+  // 再読み込みしても版が合わない場合の無限ループ防止に、同じ版への
+  // 試行は sessionStorage に記録して一定時間繰り返さない。
+  function compareVersion(a, b) {
+    var pa = String(a || "").split("."), pb = String(b || "").split(".");
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var na = parseInt(pa[i], 10) || 0, nb = parseInt(pb[i], 10) || 0;
+      if (na !== nb) return na < nb ? -1 : 1;
+    }
+    return 0;
+  }
+
+  function checkForUpdate(deps) {
+    deps = deps || {};
+    var currentVersion = deps.currentVersion;
+    if (!currentVersion) {
+      try { currentVersion = chrome.runtime.getManifest().version; }
+      catch (e) { return Promise.resolve(false); }
+    }
+    var fetchVersion = deps.fetchVersion || function () {
+      var url = chrome.runtime.getURL("version.json") + "?t=" + Date.now();
+      return fetch(url, { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+        .then(function (j) { return j && j.version; });
+    };
+    var isRunning = deps.isRunning || function () {
+      return storageGet().then(function (job) {
+        return !!(job && job.status === "running");
+      });
+    };
+    var guard = deps.guard || {
+      get: function () {
+        try { return window.sessionStorage.getItem("joaSelfReload"); }
+        catch (e) { return null; }
+      },
+      set: function (v) {
+        try { window.sessionStorage.setItem("joaSelfReload", v); } catch (e) {}
+      },
+    };
+    var reload = deps.reload || function () {
+      chrome.runtime.reload();
+      // 新しい content.js を効かせるためページも再読み込みする。
+      // 拡張機能の再読み込みでこのタイマーが止まる場合は、
+      // 次のページ読み込み・遷移で新しい版が効く。
+      setTimeout(function () { location.reload(); }, 500);
+    };
+    return Promise.resolve()
+      .then(fetchVersion)
+      .then(function (diskVersion) {
+        if (!diskVersion || compareVersion(diskVersion, currentVersion) <= 0) {
+          return false;
+        }
+        var last = guard.get();
+        if (last) {
+          var parts = String(last).split("@");
+          if (parts[0] === diskVersion &&
+              Date.now() - (parseInt(parts[1], 10) || 0) < 5 * 60 * 1000) {
+            return false; // 同じ版への再読み込みを繰り返さない
+          }
+        }
+        return Promise.resolve(isRunning()).then(function (running) {
+          if (running) return false;
+          guard.set(diskVersion + "@" + Date.now());
+          reload();
+          return true;
+        });
+      })
+      .catch(function () { return false; }); // 失敗時は従来動作のまま
+  }
+
   function currentOpend() {
     var m = location.search.match(/[?&]opend=(\d{8})/);
     return m ? m[1] : null;
@@ -520,6 +595,8 @@
     runJob: runJob,
     storageGet: storageGet,
     storageSet: storageSet,
+    compareVersion: compareVersion,
+    checkForUpdate: checkForUpdate,
     STORAGE_KEY: STORAGE_KEY,
     _setDelay: function (ms) { DELAY_MS = ms; },
   };
@@ -564,11 +641,16 @@
       return true;
     });
 
-    // 絞り込みURLへ遷移した直後など、running状態なら自動で続きを実行
-    storageGet().then(function (job) {
-      if (job && job.status === "running" && !job.stopRequested) {
-        setTimeout(function () { runJob(job); }, 800);
-      }
+    // まず自己再読み込みを確認する。実行中ジョブがある間は見送られ、
+    // そのまま自動再開に進む。再読み込みする場合はここで終わる。
+    checkForUpdate().then(function (reloaded) {
+      if (reloaded) return;
+      // 絞り込みURLへ遷移した直後など、running状態なら自動で続きを実行
+      storageGet().then(function (job) {
+        if (job && job.status === "running" && !job.stopRequested) {
+          setTimeout(function () { runJob(job); }, 800);
+        }
+      });
     });
   }
 })();

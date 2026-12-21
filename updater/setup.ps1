@@ -8,6 +8,7 @@
   4. タスクスケジューラへ自動更新を登録
      - ログオン時（2分後）
      - 毎日 8:00
+     - 1時間ごと（毎時。更新が来たら1時間以内に反映するため）
      どちらも画面を出さずに実行し、結果はログファイルに残します。
      管理者権限は不要です（現在のユーザーのタスクとして登録）。
   作業者は以降、何もしなくて大丈夫です。
@@ -95,15 +96,22 @@ try {
     Register-ScheduledTask -TaskName $TaskLogon -Action $action -Trigger $triggerLogon `
         -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（ログオン時、画面なし）' -Force -ErrorAction Stop | Out-Null
     $triggerDaily = New-ScheduledTaskTrigger -Daily -At '08:00'
-    Register-ScheduledTask -TaskName $TaskDaily -Action $action -Trigger $triggerDaily `
-        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（毎日8時、画面なし）' -Force -ErrorAction Stop | Out-Null
+    # 1時間ごとのトリガー（次の毎時から、繰り返しは実質無期限）
+    $nextHour = (Get-Date).Date.AddHours((Get-Date).Hour + 1)
+    $triggerHourly = New-ScheduledTaskTrigger -Once -At $nextHour `
+        -RepetitionInterval (New-TimeSpan -Hours 1) `
+        -RepetitionDuration (New-TimeSpan -Days 3650)
+    Register-ScheduledTask -TaskName $TaskDaily -Action $action -Trigger @($triggerDaily, $triggerHourly) `
+        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（毎日8時＋1時間ごと、画面なし）' -Force -ErrorAction Stop | Out-Null
 } catch {
     Write-Host "タスクスケジューラへの登録でエラーになりました: $($_.Exception.Message)"
     Write-Host 'schtasks.exe で登録し直します。'
     $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`"$repoUpdater\`" -Quiet"
     schtasks.exe /Create /TN $TaskLogon /TR $cmd /SC ONLOGON /DELAY 0002:00 /F | Out-Host
     $ok1 = ($LASTEXITCODE -eq 0)
-    schtasks.exe /Create /TN $TaskDaily /TR $cmd /SC DAILY /ST 08:00 /F | Out-Host
+    # schtasks は1タスクに複数トリガーを付けられないため、1時間ごとで登録する
+    # （毎時実行に8時も含まれる）
+    schtasks.exe /Create /TN $TaskDaily /TR $cmd /SC HOURLY /F | Out-Host
     $ok2 = ($LASTEXITCODE -eq 0)
     $registered = ($ok1 -and $ok2)
     if (-not $registered) {
@@ -117,7 +125,7 @@ try {
 
 Write-Host ''
 Write-Host '=== セットアップ完了 ==='
-Write-Host '自動更新を登録しました（ログオン時＋毎日8時、画面は出ません）。'
+Write-Host '自動更新を登録しました（ログオン時＋毎日8時＋1時間ごと、画面は出ません）。'
 Write-Host '作業者は何もしなくて大丈夫です。'
 Write-Host "更新の記録（ログ）: $env:LOCALAPPDATA\work-tools-updater\update.log"
 Write-Host '解除したいときは setup.bat に -Remove を付けて実行してください。'

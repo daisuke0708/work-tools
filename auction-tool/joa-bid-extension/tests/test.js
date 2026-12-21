@@ -349,6 +349,78 @@ async function main() {
       [{ no: 3663, price: "84" }]);
   }
 
+
+  // 自己再読み込み: ディスク上の版が新しければ reload する
+  {
+    const dom = mockPage([{ no: 3661 }]);
+    const core = dom.window.JoaCore;
+    let reloaded = 0, guardVal = null;
+    const deps = {
+      currentVersion: "1.2",
+      fetchVersion: () => Promise.resolve("1.3"),
+      isRunning: () => Promise.resolve(false),
+      reload: () => { reloaded++; },
+      guard: { get: () => guardVal, set: v => { guardVal = v; } },
+    };
+    eq("自己再読み込み: 新しい版でreload", await core.checkForUpdate(deps), true);
+    eq("自己再読み込み: reload1回", reloaded, 1);
+    check("自己再読み込み: ガード記録", /^1\.3@\d+$/.test(guardVal || ""), guardVal);
+    // 同じ版への再試行はガードで止まる（無限ループ防止）
+    eq("自己再読み込み: 同じ版は繰り返さない",
+      await core.checkForUpdate(deps), false);
+    eq("自己再読み込み: reloadは増えない", reloaded, 1);
+  }
+
+  // 自己再読み込み: 版が同じなら reload しない
+  {
+    const dom = mockPage([{ no: 3661 }]);
+    const core = dom.window.JoaCore;
+    let reloaded = 0;
+    const r = await core.checkForUpdate({
+      currentVersion: "1.2",
+      fetchVersion: () => Promise.resolve("1.2"),
+      isRunning: () => Promise.resolve(false),
+      reload: () => { reloaded++; },
+      guard: { get: () => null, set: () => {} },
+    });
+    eq("自己再読み込み: 同じ版はfalse", r, false);
+    eq("自己再読み込み: 同じ版はreloadなし", reloaded, 0);
+  }
+
+  // 自己再読み込み: 実行中ジョブがある間は見送る
+  {
+    const dom = mockPage([{ no: 3661 }]);
+    const core = dom.window.JoaCore;
+    let reloaded = 0;
+    const r = await core.checkForUpdate({
+      currentVersion: "1.2",
+      fetchVersion: () => Promise.resolve("1.3"),
+      isRunning: () => Promise.resolve(true),
+      reload: () => { reloaded++; },
+      guard: { get: () => null, set: () => {} },
+    });
+    eq("自己再読み込み: 実行中はfalse", r, false);
+    eq("自己再読み込み: 実行中はreloadなし", reloaded, 0);
+  }
+
+  // 自己再読み込み: version.json が読めなければ何もしない
+  {
+    const dom = mockPage([{ no: 3661 }]);
+    const core = dom.window.JoaCore;
+    let reloaded = 0;
+    const r = await core.checkForUpdate({
+      currentVersion: "1.2",
+      fetchVersion: () => Promise.reject(new Error("no file")),
+      isRunning: () => Promise.resolve(false),
+      reload: () => { reloaded++; },
+      guard: { get: () => null, set: () => {} },
+    });
+    eq("自己再読み込み: 取得失敗はfalse", r, false);
+    eq("自己再読み込み: 取得失敗はreloadなし", reloaded, 0);
+    eq("版比較: 1.10 > 1.9", core.compareVersion("1.10", "1.9"), 1);
+    eq("版比較: 1.2 = 1.2.0", core.compareVersion("1.2", "1.2.0"), 0);
+  }
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }
