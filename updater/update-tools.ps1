@@ -39,6 +39,7 @@ if (-not $mutex.WaitOne(0)) {
 
 try {
     # ---- 設定（sync-map.json）読み込み ----
+    $mapPathExplicit = [bool]$MapPath
     if (-not $MapPath) {
         $here = Split-Path -Parent $MyInvocation.MyCommand.Path
         $MapPath = Join-Path $here 'sync-map.json'
@@ -82,6 +83,25 @@ try {
         if ($LASTEXITCODE -ne 0) {
             Write-Log '最新版の取得（pull）に失敗しました。ネットワークとログイン状態を確認してください。次回また試します。' 'ERROR'
             exit 1
+        }
+    }
+
+    # ---- 最新の sync-map.json を読み直す ----
+    # clone/pull で sync-map.json が更新された場合、その回から反映する。
+    # -MapPath が明示指定された場合は指定を優先し、読み直さない。
+    # repoDir / repoUrl は元の値のまま変えない（取得済みリポジトリを指し続けるため）。
+    if (-not $mapPathExplicit) {
+        $repoMapPath = Join-Path $repoDir 'updater\sync-map.json'
+        if (Test-Path $repoMapPath) {
+            try {
+                $newMap = Get-Content -Path $repoMapPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if (-not $newMap.targets) { throw 'targets がありません' }
+                $map = $newMap
+                if ($map.backupDir) { $backupDir = Expand-Tokens $map.backupDir }
+                Write-Log "最新の sync-map.json を読み直しました: $repoMapPath"
+            } catch {
+                Write-Log "最新の sync-map.json を読み直せなかったため、元の設定で続けます: $($_.Exception.Message)" 'WARN'
+            }
         }
     }
 
