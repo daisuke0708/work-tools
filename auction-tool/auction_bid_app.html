@@ -1066,6 +1066,39 @@ async function downloadBidFmt(){
     z.file("xl/worksheets/sheet1.xml",x); data=await z.generateAsync({type:"uint8array",compression:"DEFLATE"}); }catch(e){}
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"})); a.download=S.fname.replace(/\.[^.]+$/,"")+"_入札シート.xlsx"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
+/* ---- JOA予約一括登録CSV(既存出力とは別に追加。入札額入力済みロットのみ) ---- */
+const JOA_CSV_HEAD=["登録／削除フラグ(0:登録、2:削除)","開催日","出品番号","予約金額(単位:円)","自動キャンセル１【商品名】(0:しない、1:する)","自動キャンセル２【電／接／ガ】(0:しない、1:する)","自動キャンセル３【状態】(0:しない、1:する)","自動キャンセル４【詳細】(0:しない、1:する)","自動キャンセル５【付属品】(0:しない、1:する)","構成","総数","メーカー","商品名","型番","状態"];
+function joaCsvBuild(dateStr){   // dateStr: YYYYMMDD または ""
+  const q=s=>'"'+String(s==null?"":s).replace(/"/g,'""')+'"';
+  const rows=[JOA_CSV_HEAD.map(q).join(",")];
+  let count=0,total=0; const seen=new Set(),dups=[],skipped=[];
+  for(const u of lotRows()){
+    const amount=lotBid(u,S.bids.get(u.i));            // 予約金額 = 入札単価×台数(枠合計・手数料抜き)
+    if(!(amount>0)) continue;
+    const no=String(u.id).replace(/\D/g,"");
+    if(!no){ skipped.push(u.id); continue; }
+    if(seen.has(no)) dups.push(no); seen.add(no);
+    const uniq=col=>[...new Set(u.items.map(it=>nf(it.a[col])).filter(Boolean))].join("／");
+    rows.push([0,dateStr,no,amount,1,1,1,1,1,
+      q(u.kind||""),q(u.qty),q(uniq(COL.maker)),q(uniq(COL.name)),q(uniq(COL.model)),q("")].join(","));
+    count++; total+=amount;
+  }
+  return {text:rows.join("\r\n")+"\r\n",count,total,dups,skipped};
+}
+function downloadJoaCsv(){
+  const dv=($("#joaDate")||{}).value||"";               // YYYY-MM-DD
+  const dateStr=dv.replace(/-/g,"");
+  const {text,count,total,dups,skipped}=joaCsvBuild(dateStr);
+  if(!count){ alert("入札額が入力されたロットがありません。"); return; }
+  let msg=`JOA予約一括登録CSVをダウンロードします。\n${count}件 / 予約金額合計 ${yen(total)}(単価×台数の枠合計・手数料抜き)\n開催日: ${dateStr||"(未入力・空欄になります)"}`;
+  if(dups.length) msg+=`\n⚠ 出品番号が重複しています: ${[...new Set(dups)].join(", ")}`;
+  if(skipped.length) msg+=`\n⚠ 出品番号が読み取れず除外したロット: ${skipped.join(", ")}`;
+  if(!confirm(msg)) return;
+  const {bytes,lost}=toSjis(text);
+  if(lost.length) alert("Shift_JISで表せない文字を「?」に置き換えました: "+lost.slice(0,20).join(" "));
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([bytes],{type:"text/csv"}));
+  a.download="yoyaku"+(dateStr?"_"+dateStr:"")+".csv"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 function renderDoneLot(v){
   $("#nav").innerHTML="";
   const P=AUC[S.auc], t=lotTotals(), {head,body,tot}=lotSheet(), fee=feeOf();
@@ -1076,6 +1109,10 @@ function renderDoneLot(v){
   <div class="row" style="margin-top:10px;gap:8px;align-items:center"><b>入札シート形式</b>
     <button class="pri" id="db">${P.fee?"入札シート形式(出品種別～落札額)でダウンロード":"入札シート形式(出品No.～用途)でダウンロード"}</button></div>
   <div class="hint">${P.fee?"入札資料シートと同じ列順(出品種別・出品No.・サイズ・メーカー・商品名・CPU・メモリ・ストレージ・入札単価・数量・手数料・合計金額・手数料込・CPU世代・落札額)。合計金額は入札単価×数量、手数料込は(合計金額+手数料)÷数量の関数です。1行目を除いた左15列を範囲選択してコピーし、シートの「出品種別」の列から貼り付けてください。":(P.fee?"":AUC[S.auc].name==="横河レンタリース"?"入札資料と同じ列(出品No.・サイズ・メーカー・商品名・CPU・メモリ・ストレージ・入札単価・数量・合計金額・CPU(空)・ランク・用途)。1行目を除いた左13列を範囲選択してコピーすると、そのまま貼り付けられます。":"入札資料と同じ列(出品No.・サイズ・メーカー・商品名・CPU・メモリ・ストレージ・入札単価・数量・合計金額・ランク・入札額・用途)。1行目を除いた左13列を範囲選択してコピーすると、そのまま貼り付けられます。")}</div>
+  ${S.auc==="joa"?`<div class="row" style="margin-top:10px;gap:8px;align-items:center"><b>JOA予約一括登録CSV</b>
+    <label>開催日 <input type="date" id="joaDate" value="${(()=>{ const m=S.fname.match(/(20\d{2})[-_]?(\d{2})[-_]?(\d{2})/); return m?`${m[1]}-${m[2]}-${m[3]}`:""; })()}"></label>
+    <button class="pri" id="djoa">JOA予約一括登録CSV(Shift_JIS)でダウンロード</button></div>
+  <div class="hint">入札額を入力済みのロットだけを、JOAの「予約一括登録」形式(予約金額は単価×台数の枠合計・円単位、自動キャンセル1〜5は1)で出力します。開催日は入札資料のファイル名から推定しています。違う場合は直してください。予約自動入力の拡張機能でもそのまま読めます。</div>`:""}
   <div class="row" style="margin-top:10px;gap:8px;align-items:center"><b>管理シート形式</b>
     <label>担当者 <input id="mgp" size="8" value="${esc((S.mg||{}).person||"")}"></label>
     <label>送金日 <input id="mgd" size="10" value="${esc((S.mg||{}).date||"")}" placeholder="2026/10/8"></label>
@@ -1091,6 +1128,7 @@ function renderDoneLot(v){
   <div class="row navrow"><button id="back">← 戻る</button><button id="again">最初からやり直す</button></div>`;
   $("#dx").onclick=downloadLot;
   $("#db").onclick=()=>{ downloadBidFmt(); };
+  if($("#djoa")) $("#djoa").onclick=downloadJoaCsv;
   $("#dm").onclick=()=>{ S.mg={vendor:"",person:$("#mgp").value.trim(),use:"",date:$("#mgd").value.trim(),eta:$("#mge").value.trim(),no:+$("#mgn").value||1}; downloadMgmt(); };
   $("#outAll").onchange=e=>{ S.outAll=e.target.checked; renderDoneLot(v); };
   $("#back").onclick=()=>go(2); $("#again").onclick=()=>{ if(confirm("最初からやり直しますか？\n入力した入札額・絞り込み条件は消えます。")){S.error="";go(0);} };
