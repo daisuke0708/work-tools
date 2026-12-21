@@ -73,6 +73,16 @@ check("数字でない金額はエラー", !!parse.parseAmount("abc").error);
 // ---------- content: モックDOM ----------
 function mockPage(items, opts) {
   opts = opts || {};
+  // 取消要素の形式パターン: button-disabled（既定）/ a-class / aria
+  const cancelHtml = it => {
+    if (opts.cancelKind === "a-class") {
+      return `<a class="cancel btn btn-danger${it.reserved ? "" : " disabled"}" data-no="${it.no}">取消</a>`;
+    }
+    if (opts.cancelKind === "aria") {
+      return `<button class="cancel" data-no="${it.no}" aria-disabled="${it.reserved ? "false" : "true"}">取消</button>`;
+    }
+    return `<button class="cancel" data-no="${it.no}" ${it.reserved ? "" : "disabled"}>取消</button>`;
+  };
   const rowsHtml = items.map(it => `
     <tr>
       <td><input type="checkbox"></td>
@@ -82,10 +92,13 @@ function mockPage(items, opts) {
       <td>セット</td><td>6</td><td>NO</td><td>NEC</td><td>NTPCセット</td>
       <td class="yoyaku">${it.reserved ? it.reserved + ",000" : ""}</td>
       <td><button class="reserve" data-no="${it.no}">予約</button>
-          <button class="cancel" data-no="${it.no}" ${it.reserved ? "" : "disabled"}>取消</button></td>
+          ${cancelHtml(it)}</td>
     </tr>`).join("");
   const html = `<!DOCTYPE html><html><body>
-    <table><tbody>${rowsHtml}</tbody></table>
+    <table><thead><tr><th></th><th>自社</th><th>画像</th><th>出品番号</th>
+      <th>構成</th><th>総数</th><th>状態</th><th>メーカー</th><th>商品名</th>
+      <th>予約</th><th>予約操作</th></tr></thead>
+      <tbody>${rowsHtml}</tbody></table>
     <div id="modal" style="display:none">
       <div class="dialog">
         <div>予約登録 <button id="x">×</button></div>
@@ -120,7 +133,14 @@ function mockPage(items, opts) {
         window.__registered.push({no: no, price: price});
         ${opts.neverReflect ? "" : `
         var cancel = document.querySelector('.cancel[data-no="' + no + '"]');
-        if (cancel) cancel.disabled = false;
+        if (cancel) {
+          cancel.disabled = false;
+          cancel.removeAttribute('disabled');
+          cancel.removeAttribute('aria-disabled');
+          cancel.classList.remove('disabled');
+          var cell = cancel.closest('td').previousElementSibling;
+          if (cell) cell.textContent = price + ',000';
+        }
         `}
         document.getElementById('modal').style.display = 'none';
       });
@@ -277,6 +297,56 @@ async function main() {
     eq("再開(未登録): 全件完了", job.status, "done");
     eq("再開(未登録): 2件とも登録", dom.window.__registered,
       [{ no: 3661, price: "54" }, { no: 3663, price: "84" }]);
+  }
+
+  // 誤判定対策: 取消要素の形式が違っても、未予約は未予約と判定する
+  for (const kind of ["a-class", "aria", "button-disabled"]) {
+    const dom = mockPage([{ no: 3661 }, { no: 3663 }], { cancelKind: kind });
+    const core = dom.window.JoaCore;
+    check(`未予約判定(${kind}): 予約済みでない`,
+      core.isAlreadyReserved(core.findRow(3661)) === false);
+    const job = {
+      items: [{ no: 3661, yen: 54000, thousand: 54 }, { no: 3663, yen: 84000, thousand: 84 }],
+      index: 0, results: {}, status: "running",
+    };
+    await core.storageSet(job);
+    await core.runJob(job);
+    eq(`未予約判定(${kind}): 2件とも登録`, dom.window.__registered,
+      [{ no: 3661, price: "54" }, { no: 3663, price: "84" }]);
+    eq(`未予約判定(${kind}): 全件完了`, job.status, "done");
+  }
+
+  // 誤判定対策: 予約列が空欄なら、取消が有効に見えても未予約を優先
+  {
+    const dom = mockPage([{ no: 3661, reserved: 50 }], { cancelKind: "a-class" });
+    const core = dom.window.JoaCore;
+    const row = core.findRow(3661);
+    row.querySelector("td.yoyaku").textContent = "";
+    check("予約列空欄優先: 未予約と判定", core.isAlreadyReserved(row) === false);
+    const d = core.reservedDetail(row);
+    check("詳細記録: tag/class/予約列を含む",
+      d.text.includes("tag=A") && d.text.includes("予約列="), d.text);
+  }
+
+  // 予約済み（取消有効＋予約列金額）: ×記録して次へ進む（a要素形式でも）
+  {
+    const dom = mockPage([{ no: 3661, reserved: 50 }, { no: 3663 }],
+      { cancelKind: "a-class" });
+    const core = dom.window.JoaCore;
+    check("予約済み判定(a-class): 予約済み",
+      core.isAlreadyReserved(core.findRow(3661)) === true);
+    const job = {
+      items: [{ no: 3661, yen: 54000, thousand: 54 }, { no: 3663, yen: 84000, thousand: 84 }],
+      index: 0, results: {}, status: "running",
+    };
+    await core.storageSet(job);
+    await core.runJob(job);
+    eq("予約済み(a-class): 1件目は×", job.results[3661] && job.results[3661].status, "failed");
+    check("予約済み(a-class): 詳細が残る",
+      /tag=A/.test(job.results[3661].msg || "") &&
+      /予約列=/.test(job.results[3661].msg || ""), job.results[3661].msg);
+    eq("予約済み(a-class): 2件目は登録", dom.window.__registered,
+      [{ no: 3663, price: "84" }]);
   }
 
   console.log("\n" + pass + " passed, " + fail + " failed");

@@ -13,8 +13,11 @@
 
   function isVisible(el) {
     if (!el) return false;
-    var style = window.getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden") return false;
+    // 祖先が display:none の場合も不可視（非表示の重複モーダル対策）
+    for (var node = el; node && node.nodeType === 1; node = node.parentElement) {
+      var style = window.getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+    }
     // jsdom等レイアウトのない環境では offsetParent が常に null になるため、
     // サイズが取れる環境でのみ判定に使う
     if (el.offsetWidth === 0 && el.offsetHeight === 0 && el.getClientRects().length === 0) {
@@ -55,11 +58,86 @@
     return found;
   }
 
-  // すでに予約済みか: 「取消」ボタンが有効、または予約列に金額表示
-  function isAlreadyReserved(row) {
-    var cancel = findButton(row, "取消");
-    if (cancel && !cancel.disabled) return true;
+  // 要素が無効化されているか。
+  // 実サイトの「取消」は button 要素とは限らず（a要素等）、disabled
+  // プロパティが undefined のことがある。その場合 !undefined=true で
+  // 常に「有効」と誤判定するため、属性・aria・class も含めて判定する。
+  function isDisabled(el) {
+    if (!el) return true;
+    if (el.disabled === true) return true;
+    if (el.hasAttribute && el.hasAttribute("disabled")) return true;
+    if (el.getAttribute && el.getAttribute("aria-disabled") === "true") return true;
+    var cls = (el.className && el.className.baseVal !== undefined)
+      ? el.className.baseVal : (el.className || "");
+    if (/(^|\s)(disabled|btn-disabled|is-disabled)(\s|$)/.test(cls)) return true;
     return false;
+  }
+
+  // 「予約」列のセルを探す。
+  // 1) テーブルヘッダーで列名「予約」の位置を特定する
+  // 2) 見つからなければ、「予約」「取消」ボタンのセルの直前のセル
+  //    （実サイトの列順は …予約｜予約操作… のため）
+  // 3) それも無ければ class に yoyaku を含むセル（モック用フォールバック）
+  function findReserveCell(row) {
+    var table = row.closest ? row.closest("table") : null;
+    if (table) {
+      var headers = table.querySelectorAll("thead th, thead td, tr:first-child th");
+      for (var i = 0; i < headers.length; i++) {
+        if (textOf(headers[i]) === "予約") {
+          var cells = row.querySelectorAll("td, th");
+          if (cells[i]) return cells[i];
+          break;
+        }
+      }
+    }
+    var btn = findButton(row, "取消") || findButton(row, "予約");
+    if (btn) {
+      var td = btn.closest ? btn.closest("td, th") : null;
+      if (td && td.previousElementSibling) return td.previousElementSibling;
+    }
+    return row.querySelector("td.yoyaku, td[class*='yoyaku']");
+  }
+
+  // 予約列の金額表示（なければ null）。「54,000」「54000円」等を想定。
+  function reserveAmountText(row) {
+    var cell = findReserveCell(row);
+    if (!cell) return null;
+    var t = textOf(cell);
+    if (!t) return "";
+    return /\d/.test(t) ? t : null;
+  }
+
+  // 予約状態の詳細（誤判定時の原因調査用に結果メッセージへ残す）
+  function reservedDetail(row) {
+    var cancel = findButton(row, "取消");
+    var amount = reserveAmountText(row);
+    var detail = {
+      cancelTag: cancel ? cancel.tagName : "(なし)",
+      cancelClass: cancel ? String(cancel.className || "") : "",
+      cancelDisabled: cancel ? String(cancel.disabled) : "(なし)",
+      cancelAriaDisabled: cancel && cancel.getAttribute
+        ? String(cancel.getAttribute("aria-disabled")) : "(なし)",
+      cancelIsDisabled: cancel ? isDisabled(cancel) : null,
+      reserveText: amount === null ? "(特定できず)" : amount,
+    };
+    detail.text = "[取消: tag=" + detail.cancelTag +
+      " class=\"" + detail.cancelClass + "\"" +
+      " disabled=" + detail.cancelDisabled +
+      " aria-disabled=" + detail.cancelAriaDisabled +
+      " / 予約列=\"" + detail.reserveText + "\"]";
+    return detail;
+  }
+
+  // すでに予約済みか。
+  // 予約列が特定できて空欄なら未予約を優先する（取消要素の形式に
+  // よる誤判定を避けるため）。予約列に金額があれば予約済み。
+  // 予約列が特定できない場合のみ、取消ボタンの有効/無効で判定する。
+  function isAlreadyReserved(row) {
+    var amount = reserveAmountText(row);
+    if (amount === "") return false;
+    if (amount) return true;
+    var cancel = findButton(row, "取消");
+    return !!(cancel && !isDisabled(cancel));
   }
 
   // モーダル「予約登録」を探す（可視の「予約登録」ボタンを含む最小の祖先）
@@ -303,7 +381,12 @@
         job.submitting = null;
         return storageSet(job).then(function () { return "done"; });
       }
-      return recordError(job, item, "すでに予約済みのため登録しませんでした（上書きしません）");
+      var detail = reservedDetail(row);
+      if (typeof console !== "undefined" && console.log) {
+        console.log("[JOA予約自動入力] No." + item.no + " 予約済み判定 " + detail.text);
+      }
+      return recordError(job, item,
+        "すでに予約済みのため登録しませんでした（上書きしません）" + detail.text);
     }
     var reserveBtn = findButton(row, "予約");
     if (!reserveBtn) {
@@ -338,25 +421,32 @@
       return storageSet(job).then(function () {
         submitBtn.click();
 
-        // 反映確認: モーダルが閉じる、または行の「取消」が有効になる
+        // 反映確認: モーダルが閉じたこと＋予約状態（予約列の金額表示
+        // または取消の有効化）の両方を確認する。取消要素の形式による
+        // 誤判定で未登録を成功扱いしないため、どちらか一方では確定しない。
+        // モーダルが閉じてから一定時間たっても予約状態にならなければ
+        // 反映未確認としてエラー記録する（次件へ進む）。
+        var modalClosedAt = null;
         return waitFor(function () {
-        var m = findModal();
-        var r = findRow(item.no);
-        if (!m) return true;
-        if (r && isAlreadyReserved(r)) return true;
-        return null;
-      }, CLOSE_TIMEOUT_MS).then(function (ok) {
-        if (!ok) {
-          return recordError(job, item,
-            "登録後の反映が確認できませんでした（確認ダイアログが出ていないか画面を確認してください）");
-        }
-        // モーダルが閉じても取消が有効にならない場合は反映未確認として止める
-        // （少し待ってから判定。行が再描画される場合があるため）
-        return sleep(600).then(function () {
-          var r2 = findRow(item.no);
-          if (r2 && !isAlreadyReserved(r2) && !findModal()) {
+          var m = findModal();
+          var r = findRow(item.no);
+          if (!m && modalClosedAt === null) modalClosedAt = Date.now();
+          if (!m && r && isAlreadyReserved(r)) return true;
+          if (modalClosedAt !== null && Date.now() - modalClosedAt > 3000) {
+            return "unconfirmed";
+          }
+          return null;
+        }, CLOSE_TIMEOUT_MS).then(function (ok) {
+          if (ok !== true) {
+            var r2 = findRow(item.no);
+            var detail2 = r2 ? reservedDetail(r2).text : "";
+            if (typeof console !== "undefined" && console.log) {
+              console.log("[JOA予約自動入力] No." + item.no +
+                " 登録後の反映未確認 " + detail2);
+            }
             return recordError(job, item,
-              "登録後に予約状態（取消ボタン有効）が確認できませんでした");
+              "登録後の反映が確認できませんでした" +
+              "（確認ダイアログが出ていないか画面を確認してください）" + detail2);
           }
           job.results[item.no] = {
             status: "done",
@@ -365,7 +455,6 @@
           job.index++;
           job.submitting = null;
           return storageSet(job).then(function () { return "done"; });
-        });
         });
       });
     });
@@ -423,6 +512,9 @@
     modalItemNo: modalItemNo,
     findPriceInput: findPriceInput,
     isAlreadyReserved: isAlreadyReserved,
+    isDisabled: isDisabled,
+    findReserveCell: findReserveCell,
+    reservedDetail: reservedDetail,
     setInputValue: setInputValue,
     processItem: processItem,
     runJob: runJob,
