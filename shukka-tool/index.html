@@ -88,6 +88,7 @@
       <input id="q" placeholder="会社名・請求書番号(空欄=これから出す順)">
       <button class="primary" id="search">検索</button>
     </div>
+    <div id="listAt" class="sub"></div>
     <div id="selBox" hidden></div>
     <div class="warn" id="warn" hidden></div>
     <div class="list" id="list"></div>
@@ -422,7 +423,7 @@ $('dlFile').onchange = e => {
     currentFiles().forEach(x => { if (x.generated) checkedFiles[fid(x)] = false; }); renderFiles(); e.target.value = ''; };
   r.readAsDataURL(f);
 };
-loadDownloads();
+setTimeout(loadDownloads, 400);  // 一覧の表示を優先し、PDF候補は少し遅らせる
 
 // ---- kintoneの納品書発行アプリで納品書を作らせ、ダウンロードされたPDFを自動で添付する(Chrome拡張機能が、作成ボタンを押す) ----
 let extReady = false;
@@ -566,16 +567,17 @@ async function toggle(r, on, cb) {
 }
 
 let searchSeq = 0;
-async function search() {
+async function search(refresh) {
   const my = ++searchSeq;  // 古い検索結果が後から届いても上書きしない
   $('list').innerHTML = '読み込み中…';
   $('warn').hidden = true;
   try {
-    const res = await fetch('/api/shipments?q=' + encodeURIComponent($('q').value));
+    const res = await fetch('/api/shipments?q=' + encodeURIComponent($('q').value) + (refresh ? '&refresh=1' : ''));
     const data = await readJson(res);
     if (my !== searchSeq) return;
     if (!res.ok) throw new Error(data.error);
     if (data.warnings && data.warnings.length) { $('warn').hidden = false; $('warn').innerHTML = data.warnings.map(esc).join('<br>'); }
+    $('listAt').textContent = data.fetched_at ? `一覧は ${data.fetched_at} 時点(検索ボタンで最新に更新)` : '';
     $('list').innerHTML = data.records.length ? '' : '該当なし';
     const kw = $('q').value.trim();
     const wd = ['日', '月', '火', '水', '木', '金', '土'];
@@ -591,11 +593,12 @@ async function search() {
       return d;
     };
     let last = null, pastBox = null, nodateHead = false;
+    const frag = document.createDocumentFragment();
     data.records.forEach(r => {
       if (r.bucket === 'past') {
         if (!pastBox) {
           pastBox = document.createElement('details'); pastBox.className = 'past'; pastBox.open = !!kw;
-          pastBox.innerHTML = '<summary></summary>'; $('list').appendChild(pastBox);
+          pastBox.innerHTML = '<summary></summary>'; frag.appendChild(pastBox);
         }
         pastBox.appendChild(mkRec(r)); return;
       }
@@ -604,10 +607,11 @@ async function search() {
         last = key; const dh = document.createElement('div'); dh.className = 'dh';
         if (r.bucket === 'future') { const dt = new Date(r.date + 'T00:00:00'); dh.textContent = `${dt.getMonth() + 1}/${dt.getDate()}(${wd[dt.getDay()]})着${rel(r.date) ? ' ・' + rel(r.date) : ''}`; }
         else dh.textContent = '着日が未入力';
-        $('list').appendChild(dh);
+        frag.appendChild(dh);
       }
-      $('list').appendChild(mkRec(r));
+      frag.appendChild(mkRec(r));
     });
+    $('list').appendChild(frag);
     if (pastBox) pastBox.querySelector('summary').textContent = `着日が今日以前のもの(${pastBox.querySelectorAll('.rec').length}件・出荷済みのはず)`;
   } catch (e) { $('list').innerHTML = `<span class="ng">${esc(e.message)}</span>`; }
 }
@@ -643,8 +647,8 @@ async function lookupTracking(csv, mode) {
   finally { $('sagawaCsv').disabled = false; $('sagawaPush').disabled = false; }
 }
 
-$('search').onclick = search;
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+$('search').onclick = () => search(true);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(true); });
 
 const sgCases = () => allCards().map(el => { const g = k => (el._sg[k] || el.querySelector('[data-k="' + k + '"]')).value;
   return { invoice: el.dataset.invoice, customer: g('customer'), recipient: el.dataset.recipient || '', dept: g('dept'), address: g('address'), zip: g('zip'), tel: g('tel'),
@@ -892,7 +896,7 @@ $('ecMake').onclick = async () => {
     $('ecResult').style.color = d.warnings.length ? '#b54708' : '#067647';
   } catch (e) { $('ecResult').textContent = e.message; $('ecResult').style.color = '#b42318'; }
 };
-ecLoadState();
+setTimeout(ecLoadState, 400);  // 同上(EC一覧の復元は後回し)
 </script>
 </body>
 </html>

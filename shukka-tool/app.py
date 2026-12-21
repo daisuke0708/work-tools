@@ -12,9 +12,13 @@
 import threading
 import time
 import base64
+import gzip
+import http.client
+import io
 import nouhin
 import json
 import os
+import queue
 import re
 import sys
 import unicodedata
@@ -720,30 +724,101 @@ def auth_headers():
     return {"X-Cybozu-API-Token": KINTONE.get("api_token", "")}
 
 
+# kintoneへの接続は使い回す(毎回TLS接続し直すと、一覧の6問い合わせぶん遅くなる)。
+# 応答は読み切ってから返すので、接続はすぐ次の問い合わせに使える。
+_CONN_POOL = queue.Queue(maxsize=8)
+
+
+class _KintoneResponse:
+    """urlopen の戻り値と同じ使い方ができる、読み切り済みの応答。"""
+
+    def __init__(self, body, headers):
+        self._body = io.BytesIO(body)
+        self.headers = headers
+
+    def read(self, *args):
+        return self._body.read(*args)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self._body.close()
+        return False
+
+
+def _checkout_conn(parsed, wait):
+    try:
+        conn = _CONN_POOL.get_nowait()
+        reused = True
+    except queue.Empty:
+        cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        conn = cls(parsed.hostname, parsed.port, timeout=wait)
+        reused = False
+    conn.timeout = wait
+    if conn.sock is not None:
+        conn.sock.settimeout(wait)
+    return conn, reused
+
+
+def _checkin_conn(conn, ok):
+    if not ok:
+        conn.close()
+        return
+    try:
+        _CONN_POOL.put_nowait(conn)
+    except queue.Full:
+        conn.close()
+
+
 def kintone_open(path, params=None):
     """kintoneに接続。たまに遅い/つながらないときのため、短めに待って、だめなら最大3回までやり直す。"""
     import socket
-    import time
     url = f"{BASE}{path}"
     if params:
         url += "?" + urllib.parse.urlencode(params)
+    parsed = urllib.parse.urlparse(url)
+    target = parsed.path + (("?" + parsed.query) if parsed.query else "")
+    headers = dict(auth_headers(), **{"Accept-Encoding": "gzip"})
     last = None
     for i, wait in enumerate((12, 20, 30)):
-        try:
-            req = urllib.request.Request(url, headers=auth_headers())
-            return urllib.request.urlopen(req, timeout=wait)
-        except urllib.error.HTTPError as e:
-            if e.code < 500 and e.code != 429:
-                raise  # 権限や条件のまちがい等は、やり直しても同じ
-            last = e
-        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as e:
-            last = e
+        fresh_retry = False
+        while True:
+            conn, reused = _checkout_conn(parsed, wait)
+            try:
+                conn.request("GET", target, headers=headers)
+                res = conn.getresponse()
+                body = res.read()
+                _checkin_conn(conn, not res.will_close)
+                if (res.headers.get("Content-Encoding") or "").lower() == "gzip" and body:
+                    body = gzip.decompress(body)
+                if res.status >= 400:
+                    err = urllib.error.HTTPError(url, res.status, res.reason, res.headers, io.BytesIO(body))
+                    if res.status < 500 and res.status != 429:
+                        raise err  # 権限や条件のまちがい等は、やり直しても同じ
+                    last = err
+                else:
+                    return _KintoneResponse(body, res.headers)
+                break
+            except urllib.error.HTTPError:
+                raise
+            except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError) as e:
+                conn.close()
+                if reused and not fresh_retry:
+                    fresh_retry = True  # 使い回しの接続が切れていただけ。新しくつないで1回だけやり直す
+                    continue
+                last = e
+                break
+            except (http.client.HTTPException, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
+                conn.close()
+                last = e
+                break
         time.sleep(0.3 * (i + 1))
     raise last
 
 
 _RCACHE = {}
-_RCACHE_TTL = 20  # 秒。同じ条件の読み込みを、すぐ繰り返さない
+_RCACHE_TTL = 30  # 秒。同じ条件の読み込みを、すぐ繰り返さない(検索ボタンの手動更新では消す)
 
 
 def _get_records(query, app=None, fields=None):
@@ -907,11 +982,30 @@ def kw_match(keyword, texts):
     return True
 
 
-def fetch_list(app, codes, dcode, keyword, fields=None):
+def fetch_list(app, codes, dcode, keyword, fields=None, heavy=None):
     """一覧用に取得。キーワードなし: これから(着日が明日以降・近い順)+過ぎたもの+日付なし。キーワードあり: 新しい500件を、そろえた文字で絞り込む。"""
     import datetime
     today = datetime.date.today().isoformat()
     if keyword.strip():
+        if heavy and fields and heavy in fields:
+            # 検索は2段階: まず表(納品内訳)なしの軽い項目だけで500件を絞り込み、
+            # 当たった分だけ表つきで取り直す(500件ぶんの内訳テキストを運ばない)
+            light = [f for f in fields if f != heavy]
+            recs = _get_records("order by $id desc limit 500", app, light)
+            hits = [r for r in recs if kw_match(keyword, [val(r, c) for c in codes])]
+            ids = [val(r, "$id") for r in hits if val(r, "$id").isdigit()]
+            if not ids:
+                return []
+            try:
+                chunks = [ids[i:i + 100] for i in range(0, len(ids), 100)]
+                full = [r for part in _pmap(
+                    lambda c: _get_records(f"$id in ({', '.join(c)})", app, fields), chunks) for r in part]
+                by_id = {val(r, "$id"): r for r in full}
+                return [by_id[i] for i in ids if i in by_id]
+            except urllib.error.HTTPError as e:
+                if e.code != 400:
+                    raise
+                # $id in (...) が使えない環境では、従来どおり500件を表つきで取る
         recs = _get_records("order by $id desc limit 500", app, fields)
         return [r for r in recs if kw_match(keyword, [val(r, c) for c in codes])]
 
@@ -1003,7 +1097,51 @@ def _rows_of(rec, m):
 
 
 
-def shipment_list(keyword=""):
+# 一覧は30秒だけ使い回す(開き直し・再読み込みが速くなる)。検索ボタンの手動更新では取り直す。
+# 起動直後の先読みと画面からの取得が重なったら、同じ取得を共有する(問い合わせを2倍にしない)。
+_LIST_CACHE = {}
+_LIST_INFLIGHT = {}
+_LIST_LOCK = threading.Lock()
+_LIST_TTL = 30
+_FIRST_LIST_DONE = threading.Event()
+
+
+def shipment_list(keyword="", refresh=False):
+    key = (keyword or "").strip()
+    with _LIST_LOCK:
+        hit = _LIST_CACHE.get(key)
+        if hit and not refresh and time.time() - hit[0] < _LIST_TTL:
+            return hit[1]
+        slot = _LIST_INFLIGHT.get(key)
+        if slot is None:
+            slot = _LIST_INFLIGHT[key] = [threading.Event(), None, None]
+            leader = True
+        else:
+            leader = False
+    if not leader:
+        slot[0].wait()
+        if slot[2] is not None:
+            raise slot[2]
+        return slot[1]
+    try:
+        if refresh:
+            _RCACHE.clear()  # 手動更新はレコードの控えも捨てて、本当に取り直す
+        result = _shipment_list(keyword)
+        with _LIST_LOCK:
+            _LIST_CACHE[key] = (time.time(), result)
+        slot[1] = result
+        return result
+    except BaseException as e:  # noqa: BLE001  待っている側にも同じ失敗を伝える
+        slot[2] = e
+        raise
+    finally:
+        with _LIST_LOCK:
+            _LIST_INFLIGHT.pop(key, None)
+        slot[0].set()
+        _FIRST_LIST_DONE.set()
+
+
+def _shipment_list(keyword=""):
     """左の一覧: 出荷管理(請求書番号ごと)とサポート管理。"""
     out, warns = [], []
     sup_fields = [SUPP[k] for k in ("invoice", "customer", "date", "id", "status", "table")] + ["$id"]
@@ -1012,13 +1150,13 @@ def shipment_list(keyword=""):
 
     def load_support():
         try:
-            sup_box["recs"] = fetch_list(APP_SUPPORT, [SUPP["invoice"], SUPP["customer"], SUPP["id"]], SUPP["date"], keyword, sup_fields)
+            sup_box["recs"] = fetch_list(APP_SUPPORT, [SUPP["invoice"], SUPP["customer"], SUPP["id"]], SUPP["date"], keyword, sup_fields, heavy=SUPP["table"])
         except Exception as e:  # noqa: BLE001  サポート管理が読めなくても出荷管理の一覧は出す
             sup_box["err"] = e
     import threading
     th = threading.Thread(target=load_support, daemon=True)
     th.start()  # サポート管理の読み込みを、出荷管理と同時に進める
-    ship = fetch_list(APP_SHIP, [SHIP["invoice"], SHIP["customer"]], SHIP["date"], keyword, ship_fields)
+    ship = fetch_list(APP_SHIP, [SHIP["invoice"], SHIP["customer"]], SHIP["date"], keyword, ship_fields, heavy=SHIP["table"])
     ship.sort(key=lambda r: -int(val(r, "$id") or 0))  # 同じ請求書番号は、新しい登録(IDが大きい)を残す
     warns += check_fields("出荷管理", ship, {SHIP["invoice"]: "請求書番号", SHIP["customer"]: "顧客名", SHIP["date"]: "納品日"},
                           {SHIP["table"]: [SHIP["t_item"], SHIP["t_qty"], SHIP["t_addr"]]})
@@ -1057,7 +1195,8 @@ def shipment_list(keyword=""):
     nodate = sorted([o for o in out if o["bucket"] == "nodate"], key=lambda o: -rid(o))
     past = sorted([o for o in out if o["bucket"] == "past"], key=lambda o: (o["date"], rid(o)), reverse=True)[:40]
     out = future[:150] + nodate + past
-    return {"records": out, "warnings": warns, "today": today}
+    return {"records": out, "warnings": warns, "today": today,
+            "fetched_at": time.strftime("%H:%M")}
 
 
 def find_case(ship_rec):
@@ -1872,6 +2011,22 @@ def api_case_items(rec_id):
     return {"items": items}
 
 
+_HTML_CACHE = {}
+
+
+def _html(name):
+    """画面のHTMLは控えておく(ファイルが変わったら読み直す)。"""
+    path = os.path.join(HERE, name)
+    mtime = os.path.getmtime(path)
+    hit = _HTML_CACHE.get(name)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    _HTML_CACHE[name] = (mtime, html)
+    return html
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         raw = body if isinstance(body, bytes) else body.encode("utf-8")
@@ -1895,11 +2050,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(url.query)
         if url.path == "/":
-            html = open(os.path.join(HERE, "index.html"), encoding="utf-8").read()
-            self._send(200, html, "text/html; charset=utf-8")
+            self._send(200, _html("index.html"), "text/html; charset=utf-8")
         elif url.path == "/api/shipments":
             try:
-                self._json(200, shipment_list(qs.get("q", [""])[0]))
+                self._json(200, shipment_list(qs.get("q", [""])[0], refresh=qs.get("refresh", [""])[0] == "1"))
             except urllib.error.HTTPError as e:
                 self._json(502, {"error": f"kintone エラー {e.code}: {e.read().decode('utf-8', 'ignore')}"})
             except Exception as e:  # noqa: BLE001
@@ -1989,8 +2143,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 self._json(502, {"error": f"納品書を作れませんでした: {e}"})
         elif url.path == "/fields":
-            html = open(os.path.join(HERE, "fields.html"), encoding="utf-8").read()
-            self._send(200, html, "text/html; charset=utf-8")
+            self._send(200, _html("fields.html"), "text/html; charset=utf-8")
         elif url.path == "/api/apps":
             self._json(200, {"apps": [{"name": n, "id": i} for n, i in APPS.items()]})
         elif url.path == "/api/fields":
@@ -2156,13 +2309,20 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if not ((KINTONE.get("username") and KINTONE.get("password")) or KINTONE.get("api_token")):
         sys.exit("config.json の kintone に、api_token か username/password を設定してください。")
-    def _prewarm():  # 最初の検索を速くするため、起動直後に裏で下準備
-        for f in (_n16_map, lambda: sales_code(APP_CASE, "案件管理"),
-                  lambda: sales_code(APP_SHIP, "出荷管理"), lambda: sales_code(APP_SUPPORT, "サポート管理")):
+    def _prewarm():  # 開いたときすぐ出るよう、起動直後に裏で一覧を先読みする
+        try:
+            shipment_list("")  # ブラウザが開くまでの間に取得を済ませる(画面側と重なれば共有)
+        except Exception:  # noqa: BLE001
+            pass
+        # 項目名の下準備は、一覧の取得と競合しないよう後回しにして、並行で済ませる
+        _FIRST_LIST_DONE.wait(timeout=30)
+        def quiet(f):
             try:
                 f()
             except Exception:  # noqa: BLE001
                 pass
+        _pmap(quiet, [_n16_map, lambda: sales_code(APP_CASE, "案件管理"),
+                      lambda: sales_code(APP_SHIP, "出荷管理"), lambda: sales_code(APP_SUPPORT, "サポート管理")])
     threading.Thread(target=_prewarm, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)  # 自分のPCからのみアクセス可
     url = f"http://127.0.0.1:{PORT}/"
