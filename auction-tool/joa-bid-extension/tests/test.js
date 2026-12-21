@@ -222,6 +222,39 @@ async function main() {
     check("行なし: 理由あり", /見つかりません/.test(job.stopReason || ""));
   }
 
+  // 再開: 登録クリックで再読み込みされた想定
+  // (submitting フラグあり＋1件目が予約済み → 完了として2件目へ進む)
+  {
+    const dom = mockPage([{ no: 3661, reserved: 54 }, { no: 3663 }]);
+    const core = dom.window.JoaCore;
+    const job = {
+      items: [{ no: 3661, yen: 54000, thousand: 54 }, { no: 3663, yen: 84000, thousand: 84 }],
+      index: 0, results: {}, status: "running", submitting: 3661,
+    };
+    await core.storageSet(job);
+    await core.runJob(job);
+    eq("再開: 全件完了", job.status, "done");
+    eq("再開: 1件目は完了扱い", job.results[3661] && job.results[3661].status, "done");
+    eq("再開: 登録は2件目のみ", dom.window.__registered,
+      [{ no: 3663, price: "84" }]);
+    eq("再開: submitting解除", job.submitting, null);
+  }
+
+  // 再開: submitting フラグありだが未予約（登録が通っていなかった）→ 通常処理
+  {
+    const dom = mockPage([{ no: 3661 }, { no: 3663 }]);
+    const core = dom.window.JoaCore;
+    const job = {
+      items: [{ no: 3661, yen: 54000, thousand: 54 }, { no: 3663, yen: 84000, thousand: 84 }],
+      index: 0, results: {}, status: "running", submitting: 3661,
+    };
+    await core.storageSet(job);
+    await core.runJob(job);
+    eq("再開(未登録): 全件完了", job.status, "done");
+    eq("再開(未登録): 2件とも登録", dom.window.__registered,
+      [{ no: 3661, price: "54" }, { no: 3663, price: "84" }]);
+  }
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }

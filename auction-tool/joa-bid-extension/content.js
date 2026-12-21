@@ -142,7 +142,10 @@
 
   // ---- ジョブ状態 ----
   // job: {items:[{no,yen,thousand}], index, results:{no:{status,msg}},
-  //       status:'running'|'stopped'|'done', stopReason, navigatedFor}
+  //       status:'running'|'stopped'|'done', stopReason, navigatedFor,
+  //       submitting: 登録ボタンを押した（押す直前の）出品番号。
+  //       登録でページが再読み込みされても、再開時に「自分が登録した件」と
+  //       分かるように、クリック前に保存しておく}
   function storageGet() {
     return new Promise(function (resolve) {
       if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
@@ -246,6 +249,17 @@
     job.navigatedFor = null;
 
     if (isAlreadyReserved(row)) {
+      if (job.submitting === item.no) {
+        // 自分が登録ボタンを押した件。登録でページが再読み込みされ、
+        // index更新が間に合わなかったケース。再登録せず完了として次へ進む。
+        job.results[item.no] = {
+          status: "done",
+          msg: item.yen.toLocaleString() + "円で予約登録（再読み込み後に確認）",
+        };
+        job.index++;
+        job.submitting = null;
+        return storageSet(job).then(function () { return "done"; });
+      }
       return fail(job, item, "すでに予約済みのため停止しました（上書きしません）")
         .then(function () { return "stopped"; });
     }
@@ -282,10 +296,14 @@
         return fail(job, item, "「予約登録」ボタンが見つかりません")
           .then(function () { return "stopped"; });
       }
-      submitBtn.click();
+      // 登録でページが再読み込みされる場合に備え、クリック前に
+      // 「この件を登録中」であることを保存してから押す
+      job.submitting = item.no;
+      return storageSet(job).then(function () {
+        submitBtn.click();
 
-      // 反映確認: モーダルが閉じる、または行の「取消」が有効になる
-      return waitFor(function () {
+        // 反映確認: モーダルが閉じる、または行の「取消」が有効になる
+        return waitFor(function () {
         var m = findModal();
         var r = findRow(item.no);
         if (!m) return true;
@@ -311,7 +329,9 @@
             msg: item.yen.toLocaleString() + "円で予約登録",
           };
           job.index++;
+          job.submitting = null;
           return storageSet(job).then(function () { return "done"; });
+        });
         });
       });
     });
@@ -375,7 +395,7 @@
       if (msg && msg.type === "joa-start") {
         var job = {
           items: msg.items, index: 0, results: {},
-          status: "running", stopReason: null, navigatedFor: null,
+          status: "running", stopReason: null, navigatedFor: null, submitting: null,
           startedAt: new Date().toISOString(),
         };
         storageSet(job).then(function () { runJob(job); });
