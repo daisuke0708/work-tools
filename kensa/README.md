@@ -45,6 +45,17 @@
 
 印刷先を変える場合は、USBのKENSA-CFGパーティションにある `printer.txt`（IP／TYPE／PAGE）を編集します。
 
+### 印刷失敗（gutenprint Input/output error）への対策（2026-12-21）
+
+RICOH SP2300L（10.42.1.241）で、gutenprintドライバ実行が `Input/output error` になり、続くIPP（everywhere）フォールバックも「Printer does not support required IPP attributes」で失敗して印刷できない事例があり、`src/kensa-print.sh` に対策を追加しました。SP2300LはPCL専用機のため、IPPフォールバックは効きません。
+
+- 従来どおりgutenprintでPPD生成を試し（1回だけ再試行、PPD形式の検証付き）、成功すれば従来のPRNキューで印刷します（既存の動作は変更なし）。
+- 失敗した場合は、イメージ内の既存キュー（例: SP2300L、PPDあり）を再利用し、宛先IPを `printer.txt` のIPへ付け替えます。既存キューが複数あってIPが一致しない場合は誤再利用しません。
+- それでもだめなら、USBのKENSA-CFG等に置いた `prn.ppd`、CUPS同梱の汎用PCLドライバ、IPP、rawの順に試します。rawしか作れない場合はPDFをそのまま送らず、GhostscriptでPCLへ変換して送ります。
+- 到達確認はping1回で諦めず再試行し、pingが通らなくても印刷ポート（9100等）へTCP接続できれば印刷を続けます。
+
+モックテスト9件（既存キュー再利用／汎用PCL／raw変換／gutenprint成功時の従来動作／ping失敗・TCP成功／到達不可／IPP版／複数キュー誤再利用防止／同梱PPD）で確認済みです。実機（USBイメージ）への組み込みと実プリンターでの確認は未実施です。
+
 ## 引き継ぎ資料からの補足（2026-12-18）
 
 全体像は [docs/handover-2026-12-18.md](../docs/handover-2026-12-18.md) の項目5を参照。
