@@ -96,22 +96,22 @@ try {
     Register-ScheduledTask -TaskName $TaskLogon -Action $action -Trigger $triggerLogon `
         -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（ログオン時、画面なし）' -Force -ErrorAction Stop | Out-Null
     $triggerDaily = New-ScheduledTaskTrigger -Daily -At '08:00'
-    # 1時間ごとのトリガー（次の毎時から、繰り返しは実質無期限）
-    $nextHour = (Get-Date).Date.AddHours((Get-Date).Hour + 1)
-    $triggerHourly = New-ScheduledTaskTrigger -Once -At $nextHour `
-        -RepetitionInterval (New-TimeSpan -Hours 1) `
+    # 10分ごとのトリガー（次の10分刻みから、繰り返しは実質無期限）
+    $now = Get-Date; $next10 = $now.Date.AddMinutes([Math]::Floor($now.Minute / 10) * 10 + 10)
+    $triggerHourly = New-ScheduledTaskTrigger -Once -At $next10 `
+        -RepetitionInterval (New-TimeSpan -Minutes 10) `
         -RepetitionDuration (New-TimeSpan -Days 3650)
     Register-ScheduledTask -TaskName $TaskDaily -Action $action -Trigger @($triggerDaily, $triggerHourly) `
-        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（毎日8時＋1時間ごと、画面なし）' -Force -ErrorAction Stop | Out-Null
+        -Settings $settings -Principal $principal -Description 'work-tools を GitHub から自動更新（毎日8時＋10分ごと、画面なし）' -Force -ErrorAction Stop | Out-Null
 } catch {
     Write-Host "タスクスケジューラへの登録でエラーになりました: $($_.Exception.Message)"
     Write-Host 'schtasks.exe で登録し直します。'
     $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`"$repoUpdater\`" -Quiet"
     schtasks.exe /Create /TN $TaskLogon /TR $cmd /SC ONLOGON /DELAY 0002:00 /F | Out-Host
     $ok1 = ($LASTEXITCODE -eq 0)
-    # schtasks は1タスクに複数トリガーを付けられないため、1時間ごとで登録する
-    # （毎時実行に8時も含まれる）
-    schtasks.exe /Create /TN $TaskDaily /TR $cmd /SC HOURLY /F | Out-Host
+    # schtasks は1タスクに複数トリガーを付けられないため、10分ごとで登録する
+    # （10分ごとの実行に8時も含まれる）
+    schtasks.exe /Create /TN $TaskDaily /TR $cmd /SC MINUTE /MO 10 /F | Out-Host
     $ok2 = ($LASTEXITCODE -eq 0)
     $registered = ($ok1 -and $ok2)
     if (-not $registered) {
@@ -123,9 +123,24 @@ try {
     }
 }
 
+# ---- 4. デスクトップに「ツール更新」ボタンを置く（今すぐ反映したいとき用） ----
+try {
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $batPath = Join-Path $env:USERPROFILE 'work-tools\updater\update-tools.bat'
+    $ws = New-Object -ComObject WScript.Shell
+    $lnk = $ws.CreateShortcut((Join-Path $desktop 'ツール更新.lnk'))
+    $lnk.TargetPath = $batPath
+    $lnk.WorkingDirectory = Split-Path -Parent $batPath
+    $lnk.Description = 'work-tools を今すぐ GitHub から更新'
+    $lnk.Save()
+    Write-Host 'デスクトップに「ツール更新」を置きました（ダブルクリックで今すぐ更新）。'
+} catch {
+    Write-Host "「ツール更新」ボタンの作成に失敗しました: $($_.Exception.Message)"
+}
+
 Write-Host ''
 Write-Host '=== セットアップ完了 ==='
-Write-Host '自動更新を登録しました（ログオン時＋毎日8時＋1時間ごと、画面は出ません）。'
+Write-Host '自動更新を登録しました（ログオン時＋毎日8時＋10分ごと、画面は出ません）。'
 Write-Host '作業者は何もしなくて大丈夫です。'
 Write-Host "更新の記録（ログ）: $env:LOCALAPPDATA\work-tools-updater\update.log"
 Write-Host '解除したいときは setup.bat に -Remove を付けて実行してください。'
