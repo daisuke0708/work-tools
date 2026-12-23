@@ -119,11 +119,18 @@ try {
     }
 
     # ---- コピー先の決定 ----
-    function Find-Destination($target) {
+    # 候補が複数存在する場合は全て返す。Chrome拡張のように、実際に
+    # 読み込まれているフォルダが先頭候補とは限らないため、先頭だけを
+    # 更新すると「更新済みなのに旧版のまま」になる（2026-12-23確認）。
+    function Find-Destinations($target) {
+        $existing = @()
         foreach ($cand in $target.destCandidates) {
             $p = Expand-Tokens $cand
-            if (Test-Path $p) { return $p }
+            if ((Test-Path $p) -and ($existing -notcontains $p)) {
+                $existing += $p
+            }
         }
+        if ($existing.Count -gt 0) { return $existing }
         # デスクトップ内を同名で探す（深さ3まで）
         $name = Split-Path $target.source -Leaf
         $found = @()
@@ -191,29 +198,31 @@ try {
             Write-Log "リポジトリ内に見つかりません: $($target.source)" 'WARN'
             continue
         }
-        $dstPath = Find-Destination $target
-        if (-not $dstPath) {
+        $dstPaths = @(Find-Destinations $target | Where-Object { $_ })
+        if ($dstPaths.Count -eq 0) {
             Write-Log "コピー先が見つかりません: $($target.source)" 'WARN'
             Write-Log "  リポジトリ内のものをそのまま使えます: $srcPath" 'WARN'
             continue
         }
-        if ($target.type -eq 'directory') {
-            $files = Get-ChildItem -Path $srcPath -File -Recurse
-            foreach ($f in $files) {
-                $rel = $f.FullName.Substring($srcPath.Length).TrimStart('\')
-                if (Test-Excluded $f.Name $rel) {
-                    Write-Log "除外（設定・データ保護）: $($target.source)/$rel"
+        foreach ($dstPath in $dstPaths) {
+            if ($target.type -eq 'directory') {
+                $files = Get-ChildItem -Path $srcPath -File -Recurse
+                foreach ($f in $files) {
+                    $rel = $f.FullName.Substring($srcPath.Length).TrimStart('\')
+                    if (Test-Excluded $f.Name $rel) {
+                        Write-Log "除外（設定・データ保護）: $($target.source)/$rel"
+                        continue
+                    }
+                    Copy-Safe $f.FullName (Join-Path $dstPath $rel) "$($target.source)/$rel -> $dstPath\$rel"
+                }
+            } else {
+                $name = Split-Path $srcPath -Leaf
+                if (Test-Excluded $name $name) {
+                    Write-Log "除外（設定・データ保護）: $($target.source)"
                     continue
                 }
-                Copy-Safe $f.FullName (Join-Path $dstPath $rel) "$($target.source)/$rel -> $dstPath\$rel"
+                Copy-Safe $srcPath $dstPath "$($target.source) -> $dstPath"
             }
-        } else {
-            $name = Split-Path $srcPath -Leaf
-            if (Test-Excluded $name $name) {
-                Write-Log "除外（設定・データ保護）: $($target.source)"
-                continue
-            }
-            Copy-Safe $srcPath $dstPath "$($target.source) -> $dstPath"
         }
     }
 

@@ -53,7 +53,7 @@ GitHub の非公開リポジトリ `daisuke0708/work-tools` からツールの�
 | `shukka-tool/index.html` | `shukka-tool\index.html` |
 | `auction-tool/joa-bid-extension/` 一式 | `joa-bid-extension\` または `auction-tool\joa-bid-extension\`（デスクトップ上）、`Downloads\joa-bid-extension\joa-bid-extension\` または `Downloads\joa-bid-extension\` |
 
-- JOA拡張機能は、Chromeが `Downloads\joa-bid-extension\joa-bid-extension\` から読み込んでいる実機があったため、Downloads側の場所もコピー先候補に入れています（デスクトップ側だけ更新しても拡張機能に反映されないため）。
+- JOA拡張機能は、Chromeが `Downloads\joa-bid-extension\joa-bid-extension\` から読み込んでいる実機があったため、Downloads側の場所もコピー先候補に入れています（デスクトップ側だけ更新しても拡張機能に反映されないため）。候補が複数存在する場合は、先頭だけでなく存在する候補すべてへ同期します。
 - コピー先の候補が無ければデスクトップ内を同名で探します。1つだけ見つかればそこへ、複数あれば勝手に決めずに飛ばしてログに残します。見つからなければ、リポジトリ内（`%USERPROFILE%\work-tools\...`）のものをそのまま使う案内をログに出します。新しい場所へ勝手に散らかしません。
 - 対象を増やしたいときは `sync-map.json` の `targets` に足してください。
 - `sync-map.json` の変更は、更新（pull）した回から反映されます（取得直後にリポジトリ内の最新版を読み直します）。`-MapPath` で明示指定した場合は、その指定が優先されます。
