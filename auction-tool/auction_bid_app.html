@@ -92,7 +92,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
    ===================================================================== */
 const COL = {spec:24,mem:14,id:0,bid:3,group:4,name:6,note:7,maker:9,model:10,cpu:11,cpuModel:12,storage:15,wlan:17,defect:22};
 
-const norm = v => (v==null?"":String(v)).normalize("NFKC").trim().toLowerCase();
+const norm = v => (v==null?"":String(v)).normalize("NFKC").replace(/[\u2010-\u2015\u2212]/g,"-").trim().toLowerCase();
 
 /* =====================================================================
    オークション別プロファイル
@@ -138,7 +138,7 @@ const AUC={
         const fam=(q[0]||"").match(/^CI([3579])/i), proc=nf(r[11]);
         const cpuDisp=fam&&proc&&proc!=="-"?"i"+fam[1]+"-"+proc:"";
         const specDisp=cpuDisp?[cpuDisp,...q.slice(1)].join("/"):nf(r[5]);
-        const c=mkc({group:nf(r[2]),name:nf(r[5]),maker:nf(r[9]),cpu:cpuDisp||nf(r[5]),cpuModel:proc,mem:q[2],storage:q[3],
+        const c=mkc({group:nf(r[2]),name:nf(r[5]),maker:nf(r[9]),cpu:cpuDisp||nf(r[5]),cpuModel:proc,mem:q[1],storage:q[2],
           defect:joinNz(r.slice(12,20),"、"),note:nf(r[20])});
         const gb=stoNorm(q[2]||"",q[2]||"",false);
         const n={type:({"A4ノート":"A4","B5ノート":"B5","デスクトップ":"デスク","タブレット":"タブレット","液晶":"モニター","増設メモリ":"メモリ"})[nf(r[7])]||"その他",
@@ -169,7 +169,7 @@ const AUC={
       const g=new Map();                                   // 出品番号ごとにまとめる(1枠が何行あっても1ロット)
       for(const r of rows){ const k=nf(r[1]); if(!k) continue; if(!g.has(k)) g.set(k,[]); g.get(k).push(r); }
       const lots=[...g.values()].map(rs=>{ const h=rs.find(r=>nf(r[3]))||rs[0]; const o=rs.filter(r=>r!==h); return {h,rs:o.length?o:((nf(h[6])||nf(h[11]))&&!/お知らせ/.test(nf(h[6]))?[h]:[])}; });
-      const cpuN=s=>nf(s).replace(/CI([3579])\((\w+)\)/i,"Core i$1-$2");
+      const cpuN=s=>nf(s).replace(/CI([3579])\((\w+)\)(?:-[\d.]+GHZ)?/i,"Core i$1-$2");
       return lots.filter(l=>l.rs.length&&!/お知らせ/.test(nf(l.rs[0][6])+nf(l.h[7]))).map((l,i)=>{
         const h=l.h, q=+nf(h[4]);
         return lotUnit(i,{id:nf(h[1]),qty:q>0?q:l.rs.length,start:+nf(h[33])||0,memo:nf(h[5]),kind:nf(h[3]),items:l.rs.map(r=>{
@@ -196,7 +196,7 @@ const canonMaker=s=>{ const t=squeeze(s); if(!t) return ""; for(const [c,al] of 
 const gbNum=v=>{ const m=nf(v).match(/(\d+(?:\.\d+)?)\s*(TB|T|GB|G|MB)?/i); if(!m) return ""; let x=+m[1]; const u=(m[2]||"GB").toUpperCase(); if(u==="TB"||u==="T") x*=1000; if(u==="MB") x/=1024; return String(Math.round(x)); };
 const memNum=v=>{ const g=gbNum(v); return g?+g:""; };
 const stoNorm=(v,spec,guess)=>{ const g=gbNum(v); if(!g) return {s:"",g:false}; return {s:(/SSD/i.test(nf(spec))?"SSD ":+g>=500?"HDD ":"SSD ")+g,g:!!guess||!/SSD/i.test(nf(spec))}; };
-function cpuNorm(a,b){ const T=nf((a||"")+" "+(b||"")).toUpperCase(); let m;
+function cpuNorm(a,b){ const T=nf((a||"")+" "+(b||"")).replace(/[\u2010-\u2015\u2212]/g,"-").toUpperCase(); let m;
   if((m=T.match(/CORE\s*ULTRA\s*([3579])/))) return "Ultra"+m[1];
   if((m=T.match(/I([3579])\s*-?\s*(\d{4,5})/))) return "i"+m[1]+"-"+genOf(m[2]);
   if((m=T.match(/CI([3579])\((\d+)/))) return "i"+m[1]+"-"+genOf(m[2]);
