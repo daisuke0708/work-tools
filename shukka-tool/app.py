@@ -1606,23 +1606,9 @@ def ship_detail(rec):
     others, n_src = _pmap(lambda f: f(), [load_others, lambda: nouhin_source(case, rec)])
     atts = pdf_attachments((rec, SHIP["pdf"]), (case, CASE["pdf"]), *[(o, SHIP["pdf"]) for o in others])
     if not atts:
-        d, origin, warn = n_src
-        extra = []  # 請求書・指示書などは候補に出さない
-        if d:
-            total = nouhin.calc(d["rows"], totals=d.get("totals"))[3]
-            from_k = origin.startswith("kintone")
-            gen = {"name": nouhin.pdf_filename(d), "fileKey": "", "size": 0, "checked": from_k, "generated": True,
-                   "key": "ship:" + val(rec, "$id"), "subject": d["subject"], "note": d.get("note", ""), "total": total,
-                   "tag": origin + (":kintoneと同じ値" if from_k else "・kintoneの納品書とは違う場合あり")}
-            atts = [gen] + extra
-            notes.append(f"納品書PDFは、{origin}のデータから、このアプリが作ります(合計 ¥{total:,})。" if from_k else
-                         "kintoneの「納品書発行」に、この請求書番号のレコードがまだありません。kintoneで「納品書発行 → 取得 → 保存」をすると、次からその内容で作ります。"
-                         f"(いまは案件管理から簡易作成・合計 ¥{total:,}・未チェック)")
-            if warn:
-                notes.append(warn)
-        else:
-            atts = extra
-            notes.append(warn + "(探した場所: 出荷管理#" + val(rec, "$id") + (f"・案件管理#{val(case, '$id')}" if case else "") + ")。")
+        # 納品書PDFは自前生成しない(2026-12-25決定)。kintoneで作成したものを拡張機能で取る。
+        atts = []
+        notes.append("納品書PDFがまだ添付されていません。「kintoneの納品書発行で作成して添付(拡張機能)」で作成してください。")
     return {"kind": "出荷", "rec": val(rec, "$id"), "invoice": val(rec, SHIP["invoice"]), "customer": cust, "blocks": add_chakubarai(merge_by_place(dedupe_blocks(blocks)), notes, rec, case), "attachments": atts, "notes": notes,
             "sales": sales_of((rec, APP_SHIP, "出荷管理"), (case, APP_CASE, "案件管理"))}
 
@@ -1876,8 +1862,7 @@ def chatwork_post(message, files, rep=""):
             if not data.startswith(b"%PDF"):
                 raise ValueError("PDFではないファイルです")
         elif f.get("generated"):
-            data, fname, _w, _t = nouhin_pdf(f.get("key", ""), f.get("subject", ""), f.get("note", ""))
-            ctype, f = "application/pdf", {**f, "name": fname}
+            raise ValueError("納品書PDFの自前生成はオフです。kintoneで作成したものを使ってください。")
         else:
             data, ctype = kintone_file(f["fileKey"])
         if len(data) > CHATWORK_MAX_BYTES:
@@ -2135,13 +2120,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 self._json(400, {"error": str(e)})
         elif url.path == "/api/nouhin":
-            try:
-                pdf, fname, _w, _t = nouhin_pdf(qs.get("key", [""])[0], qs.get("subject", [""])[0], qs.get("note", [""])[0])
-                self._send(200, pdf, "application/pdf", {"Content-Disposition": "inline; filename*=UTF-8''" + urllib.parse.quote(fname)})
-            except ValueError as e:
-                self._json(400, {"error": str(e)})
-            except Exception as e:  # noqa: BLE001
-                self._json(502, {"error": f"納品書を作れませんでした: {e}"})
+            # 自前生成はオフ(2026-12-25決定)。kintoneで作成したPDFだけを使う。
+            self._json(410, {"error": "納品書PDFの自前生成はオフです。kintoneで作成したものを使ってください。"})
         elif url.path == "/fields":
             self._send(200, _html("fields.html"), "text/html; charset=utf-8")
         elif url.path == "/api/apps":
