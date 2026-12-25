@@ -200,17 +200,3 @@ kintoneの資格情報は、このフォルダの config.json にだけ置きま
 「納品書PDF出力」を押したあとに出る確認画面を、PDFがダウンロードフォルダに出るまで見張る形にした。
 確認画面が遅れて出る場合や、ボタン名が「出力」「作成」だけの場合でも押せる（閉じる／キャンセルは押さない）。
 あわせて、自動更新の同期対象に sagawa-extension を追加した。初回だけ chrome://extensions で拡張機能の再読み込み（↻）が必要（v2.0表示で完了）。
-
-## APIデータから納品書PDFを自前生成（2026-12-25追加）
-「③納品書PDF」の「APIデータから作成して添付(拡張機能なし)」で、納品書発行アプリ(16)の
-保存済みレコードをAPIで読み、nouhin.py が同じ見た目のPDFを作って添付します。
-Chrome拡張の画面操作・ダウンロードフォルダ経由が不要です。既存の拡張機能経路はそのまま残ります。
-- 添付PDFが既にある案件でも、自前生成は未チェックの候補として一覧に足されます（既存のチェック状態は不変）。
-- アプリ16の項目はラベル名で引き、引けなければ既知の項目コード
-  (subject/invoice_no/format/warranty_period/sales_tax/issue_date/total_amount/subtotal/
-  customer_name/items/remarks、明細は item_name/quantity/unit_price/row_amount) で直接読みます。
-- 金額はアプリ16に保存された小計・消費税・合計をそのまま使います。
-- PDF化はこのPCの Chrome/Edge の画面なし印刷を使います（追加インストール不要）。
-  日本語フォントは Noto Sans JP → Yu Gothic → Meiryo の順で使います。
-- 社印は shukka-tool フォルダに stamp.png を置くと入ります（無ければ社印なし）。
-- 納品書発行アプリにレコードがない案件は自前生成できません（先にkintoneで「取得→保存」）。
