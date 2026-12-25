@@ -1424,25 +1424,40 @@ def nouhin_from_app16(invoice, subject="", note=""):
     if not invoice:
         return None, None
     m = _n16_map()
-    inv_code = NCFG.get("invoice_code") or m.get("請求書番号") or "請求書番号"
-    recs = _get_records(f'{inv_code} = "{_q(invoice)}" order by $id desc limit 1', APP_NOUHIN)
+    inv_code = NCFG.get("invoice_code") or m.get("請求書番号") or "invoice_no"
+    try:
+        recs = _get_records(f'{inv_code} = "{_q(invoice)}" order by $id desc limit 1', APP_NOUHIN)
+    except Exception:  # noqa: BLE001  項目コードが違うときは既知コードで再試行
+        if inv_code == "invoice_no":
+            raise
+        recs = _get_records(f'invoice_no = "{_q(invoice)}" order by $id desc limit 1', APP_NOUHIN)
     if not recs:
         return None, None
     r = recs[0]
-    g = lambda label: val(r, m.get(label, label))
+    # 項目名(ラベル)で引けなければ、既知の項目コードで直接読む(2026-12-25追加)。
+    # アプリ16の実コード: subject/invoice_no/format/warranty_period/sales_tax/issue_date/
+    # total_amount/subtotal/customer_name/items(item_name/quantity/unit_price/row_amount)/remarks
+    g = lambda label, code="": val(r, m.get(label, label)) or (val(r, code) if code else "")
     rows = []
-    for sr in sub_rows(r, m.get("__table__", "テーブル")):
-        name = val(sr, m.get("表:品名", ""))
+    table = m.get("__table__") or ("items" if "items" in r else "テーブル")
+    for sr in sub_rows(r, table):
+        name = val(sr, m.get("表:品名", "")) or val(sr, "item_name")
         if name:
-            rows.append({"name": name, "qty": val(sr, m.get("表:数量", "")) or "0", "price": val(sr, m.get("表:単価", "")) or "0",
-                         "amount": val(sr, m.get("表:金額", ""))})
+            rows.append({"name": name,
+                         "qty": val(sr, m.get("表:数量", "")) or val(sr, "quantity") or "0",
+                         "price": val(sr, m.get("表:単価", "")) or val(sr, "unit_price") or "0",
+                         "amount": val(sr, m.get("表:金額", "")) or val(sr, "row_amount")})
     if not rows:
         return None, None
     num = lambda s: int(float(s)) if s not in ("", None) else None
-    d = {"invoice_no": g("請求書番号") or invoice, "issue_date": g("発行日").replace("-", "/")[:10], "customer": g("会社名"),
-         "honorific": g("形式") or "御中", "subject": subject or g("件名") or "パソコン", "rows": rows,
-         "note": note or g("備考"), "warranty": g("保証期間_文字") or "1年",
-         "totals": (num(g("小計")), num(g("消費税")), num(g("合計金額")))}
+    d = {"invoice_no": g("請求書番号", "invoice_no") or invoice,
+         "issue_date": g("発行日", "issue_date").replace("-", "/")[:10],
+         "customer": g("会社名", "customer_name"),
+         "honorific": g("形式", "format") or "御中",
+         "subject": subject or g("件名", "subject") or "パソコン", "rows": rows,
+         "note": note or g("備考", "remarks"),
+         "warranty": g("保証期間_文字", "warranty_period") or g("保証期間", "warranty_period") or "1年",
+         "totals": (num(g("小計", "subtotal")), num(g("消費税", "sales_tax")), num(g("合計金額", "total_amount")))}
     return d, val(r, "$id")
 
 
@@ -1623,6 +1638,16 @@ def ship_detail(rec):
         else:
             atts = extra
             notes.append(warn + "(探した場所: 出荷管理#" + val(rec, "$id") + (f"・案件管理#{val(case, '$id')}" if case else "") + ")。")
+    else:
+        # 添付PDFがある場合も、APIデータからの自前生成を未チェックの候補として足す(2026-12-25追加)。
+        # 既存の添付・チェック状態は変えない。「APIデータから作成して添付」ボタンで選べる。
+        d, origin, warn = n_src
+        if d and origin.startswith("kintone"):
+            total = nouhin.calc(d["rows"], totals=d.get("totals"))[3]
+            atts = atts + [{"name": nouhin.pdf_filename(d), "fileKey": "", "size": 0, "checked": False,
+                            "generated": True, "key": "ship:" + val(rec, "$id"),
+                            "subject": d["subject"], "note": d.get("note", ""), "total": total,
+                            "tag": origin + ":kintoneと同じ値(APIデータから自前生成)"}]
     return {"kind": "出荷", "rec": val(rec, "$id"), "invoice": val(rec, SHIP["invoice"]), "customer": cust, "blocks": add_chakubarai(merge_by_place(dedupe_blocks(blocks)), notes, rec, case), "attachments": atts, "notes": notes,
             "sales": sales_of((rec, APP_SHIP, "出荷管理"), (case, APP_CASE, "案件管理"))}
 

@@ -117,6 +117,7 @@
       <div id="files">案件を選ぶと、添付ファイルが出ます。</div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <button type="button" id="nouhinMake">kintoneの納品書発行で作成して添付(拡張機能)</button>
+        <button type="button" id="nouhinApi">APIデータから作成して添付(拡張機能なし)</button>
         <span id="nouhinMsg" class="sub"></span>
       </div>
       <div id="nouhinList" style="margin-top:6px"></div>
@@ -510,6 +511,15 @@ async function nouhinRetry(i) {
   } catch (e) { nouhinSay('⚠ ' + j.label + ': ' + e.message); return; }
   nouhinStart([i]);
 }
+// APIデータから自前生成した納品書PDFを選ぶ(拡張機能・画面操作なし)。生成自体は送信/プレビュー時に /api/nouhin が行う。
+$('nouhinApi').onclick = () => {
+  if (!selected.length) { nouhinSay('先に案件を選んでください。'); return; }
+  const gens = currentFiles().filter(f => f.generated);
+  if (!gens.length) { nouhinSay('自前生成できる納品書がありません(納品書発行アプリにレコードがない案件は、先にkintoneで「取得→保存」が必要です)。'); return; }
+  gens.forEach(f => { checkedFiles[fid(f)] = true; });
+  renderFiles();
+  nouhinSay(`✓ ${gens.length}件の納品書PDFをAPIデータから作成して添付します(下の一覧とプレビューで確認できます)`);
+};
 $('nouhinMake').onclick = async () => {
   if (!selected.length) { nouhinSay('先に案件を選んでください。'); return; }
   extReady = false; window.postMessage({ shukka: 'ping' }, '*');

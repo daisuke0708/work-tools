@@ -77,6 +77,14 @@
       ],
       "source": "shukka-tool/sagawa-extension",
       "type": "directory"
+    },
+    {
+      "destCandidates": [
+        "%DESKTOP%\\shukka-tool\\shukka-tool\\nouhin.py",
+        "%DESKTOP%\\shukka-tool\\nouhin.py"
+      ],
+      "source": "shukka-tool/nouhin.py",
+      "type": "file"
     }
   ]
 }
