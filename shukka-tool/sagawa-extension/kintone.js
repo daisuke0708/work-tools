@@ -38,15 +38,35 @@
     const r = await waitFor(() => { const f = findButton(); return f.hit ? f : null; }, 25000);
     if (!r) { const f = findButton(); return done({ ok: false, error: '納品書のPDF出力ボタンが見つかりませんでした。', candidates: f.all.map((x) => x.t).filter((v, i, a) => a.indexOf(v) === i).slice(0, 40) }); }
     await sleep(800);
+    const since = Date.now() / 1000 - 2;
     stage('「' + r.hit.t + '」を押しました');
     press(r.hit.el);
-    await sleep(2500);
-    const dlg = [...document.querySelectorAll('[role="dialog"], [class*="dialog"], [class*="modal"], [class*="Dialog"]')].filter(visible)[0];
-    if (dlg) {
-      const b = clickables(dlg).map((el) => ({ el, t: textOf(el) })).find((x) => /^(ダウンロード|PDF(を)?(ダウンロード|保存|出力)|実行|OK|はい)$/.test(x.t));
-      if (b) press(b.el);
+    // 押したあとに確認ダイアログが出る場合がある。出るまで少し遅れることがあるので、
+    // 1回だけ見て終わりにせず、PDFがダウンロードフォルダに出るまで見張る。
+    // ダイアログのボタン名は「出力」「作成」だけのこともある(閉じる/キャンセルは押さない)。
+    const DLG_BTN = /^(ダウンロード|PDF.*|出力|作成|実行|OK|はい|印刷)$/;
+    let dlgPressed = '', seenDlg = [];
+    for (let k = 0; k < 75; k++) {
+      await sleep(1000);
+      const dlgs = [...document.querySelectorAll('[role="dialog"], [class*="dialog"], [class*="modal"], [class*="Dialog"]')].filter(visible);
+      for (const dlg of dlgs) {
+        const btns = clickables(dlg).map((el) => ({ el, t: textOf(el) })).filter((x) => x.t);
+        btns.forEach((x) => { if (!seenDlg.includes(x.t)) seenDlg.push(x.t); });
+        if (!dlgPressed) {
+          const b = btns.find((x) => DLG_BTN.test(x.t) && !/閉じる|キャンセル|戻る/.test(x.t));
+          if (b) { dlgPressed = b.t; stage('確認画面の「' + b.t + '」を押しました'); press(b.el); }
+        }
+      }
+      // PDFが出来たかは背景処理に聞く(ダウンロードフォルダを見るのはツール側)
+      const got = await new Promise((res) => {
+        try { chrome.runtime.sendMessage({ type: 'dlcheck', since }, (resp) => res(!!(resp && resp.count))); }
+        catch (e) { res(false); }
+        setTimeout(() => res(false), 3000);
+      });
+      if (got) return done({ ok: true, text: r.hit.t + (dlgPressed ? ' → ' + dlgPressed : '') });
     }
-    done({ ok: true, text: r.hit.t });
+    // 75秒待ってもPDFが出なかった。何が見えていたかを残して、次に原因を特定できるようにする
+    done({ ok: true, text: r.hit.t, candidates: seenDlg.slice(0, 20) });
   }
   function startPress() {
     if (!sessionStorage.getItem('shukka_job')) return;   // もう別のところが始めた

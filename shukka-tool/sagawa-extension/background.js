@@ -27,6 +27,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (s) say(s.toolTab, { index: s.index, total: s.total, status: 'stage', text: msg.text, label: s.label, ec: !!s.ec });
     return false;
   }
+  if (msg && msg.type === 'dlcheck') {
+    // kintone側が「PDFがダウンロードフォルダに出たか」を聞いてくる
+    fetch(`http://127.0.0.1:${PORT}/api/downloads?since=${msg.since || 0}`, { headers: { 'X-Requested-With': 'shukka' } })
+      .then((r) => r.json())
+      .then((j) => sendResponse({ count: (j.files || []).length }))
+      .catch(() => sendResponse({ count: 0 }));
+    return true;
+  }
   if (msg && msg.type === 'kdone' && sender.tab) {
     const w = waiting.get(sender.tab.id);
     if (w) w(msg);

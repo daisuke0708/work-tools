@@ -4,7 +4,7 @@
     const d = e.data;
     if (e.source !== window || !d || typeof d !== 'object') return;
     if (d.shukka === 'ping') {
-      window.postMessage({ shukka: 'ack', version: '1.9' }, '*');
+      window.postMessage({ shukka: 'ack', version: '2.0' }, '*');
     } else if (d.shukka === 'ec') {
       chrome.runtime.sendMessage({ type: 'ec', url: d.url || '' });
     } else if (d.shukka === 'open') {
@@ -14,5 +14,5 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'progress') window.postMessage({ shukka: 'progress', ...msg.data }, '*');
   });
-  window.postMessage({ shukka: 'ack', version: '1.9' }, '*');
+  window.postMessage({ shukka: 'ack', version: '2.0' }, '*');
 })();

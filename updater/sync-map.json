@@ -69,6 +69,14 @@
       ],
       "source": "auction-tool/joa-bid-extension",
       "type": "directory"
+    },
+    {
+      "destCandidates": [
+        "%DESKTOP%\\shukka-tool\\shukka-tool\\sagawa-extension",
+        "%DESKTOP%\\shukka-tool\\sagawa-extension"
+      ],
+      "source": "shukka-tool/sagawa-extension",
+      "type": "directory"
     }
   ]
 }
