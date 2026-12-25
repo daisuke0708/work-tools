@@ -56,6 +56,16 @@ RICOH SP2300L（10.42.1.241）で、gutenprintドライバ実行が `Input/outpu
 
 モックテスト9件（既存キュー再利用／汎用PCL／raw変換／gutenprint成功時の従来動作／ping失敗・TCP成功／到達不可／IPP版／複数キュー誤再利用防止／同梱PPD）で確認済みです。実機（USBイメージ）への組み込みと実プリンターでの確認は未実施です。
 
+### Secure Bootで起動できない場合（2026-12-25確認）
+
+dynabook G83（Core i5第12世代）で、2026-12-15版 `kensa-ec0-ricoh.img` を焼き直したUSBがSecure Bootオンで弾かれ、オフでは起動できる事例を確認しました。
+
+- ESPの `\EFI\BOOT\BOOTX64.EFI` はUbuntu shim 15.8-0ubuntu1（Microsoft Corporation UEFI CA 2011署名、SBAT shim,4）、`GRUBX64.EFI` はGRUB 2.12-1ubuntu7.3（Canonical署名、SBAT grub,5）、`MMX64.EFI` はCanonical署名で、配置と署名チェーンは一致しています。
+- Ubuntu公式の最新 `shim-signed` は1.59+15.8-0ubuntu2（2024-10-02）で、署名は2011年CAのみです。2011年CA＋2023年CAの二重署名版も、2023年CAのみの版も、2026-12-25時点ではUbuntu公式配布にありません（パッケージ内の `shimx64.efi.dualsigned` はCanonical＋Microsoftの二重署名で、2023年CA署名ではありません）。
+- dynabook G83系では、BIOSのSecure Boot設定で「3rd Party CA」が既定で無効になっている機体があり、その場合はMicrosoft第三者CA署名のshim自体がファームウェアに拒否されます。shimを差し替えても直らないため、まずBIOSで Secure Boot → 3rd Party CA を Enabled にして、Secure Bootオンのまま起動できるか確認してください。
+- 2023年CAのみ署名のshimが今後出ても、dbにMicrosoft UEFI CA 2023がない古い機体では起動できません。移行時は二重署名版の有無を署名実物で確認してから差し替えます。
+- カーネル `/live/vmlinuz` の署名は未確認です。3rd Party CA有効化後もGRUB画面で止まる場合は、カーネル署名の確認が次の切り分けになります。
+
 ## 引き継ぎ資料からの補足（2026-12-18）
 
 全体像は [docs/handover-2026-12-18.md](../docs/handover-2026-12-18.md) の項目5を参照。
